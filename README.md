@@ -26,8 +26,8 @@ figures_repro/
 │   │                            Sourced by the qmd.
 │   └── make_figure_pins.R     ← rebuilds the derived-table pins (see note: needs the
 │                                parent repo's analysis/results/; optional)
-├── python/                    ← simulation + model code (Fig 7, Fig S6, Fig S7)
-│   ├── doras_pymc_model.py    ← marimo notebook: PyMC model behind Fig S6/S7
+├── python/                    ← simulation + model code (Fig 7, Fig S3, Fig S4)
+│   ├── doras_pymc_model.py    ← marimo notebook: PyMC model behind Fig S3/S4
 │   ├── src/                   ← importable model + Fig 7 simulation scripts
 │   ├── results/               ← model outputs (exp25_model_*.csv)
 │   └── figures/               ← simulation outputs (fig7_multiplexing.*)
@@ -67,7 +67,7 @@ This creates `.pixi/` with R and Python. Run everything through pixi:
 pixi run pins     # rebuild the derived figure-table pins from analysis/results/
 pixi run render   # quarto render reproduce_figures.qmd  (writes figures/)
 pixi run fig7     # re-run the Figure 7 multiplexing simulation
-pixi run model    # open the Figure S6/S7 PyMC model notebook (marimo)
+pixi run model    # open the Figure S3/S4 PyMC model notebook (marimo)
 ```
 
 > The statistics tasks (`pixi run stats-ciph`, `stats-ecoli`, `stats-readfish`,
@@ -133,7 +133,7 @@ See **`DATA_DICTIONARY.md`** for the columns and meaning of every pin.
     `readfish_per_locus_time`
   - Figure 6B/C: `exp24_enrich_6h`; Figure 7: `fig7_multiplexing`; Figure 8:
     `synteny_per_locus_minima`, `synteny_flank_identity`, `synteny_st_assignment`;
-    Figure S8: `doras_optimal_extension`
+    Figure S5: `doras_optimal_extension`
 - **Small tables** (2): `table2_clinical_samples` (**Manuscript Table 2**) and
   `ecoli_timepoints_per_bc_summary` (per-barcode timepoints, Fig 6). These are supplied
   with the board; there is no local copy in the package.
@@ -179,8 +179,8 @@ active_figures <- c("Fig5")        # or c("Fig3", "FigS"), etc.
 
 The selector tags are the manuscript figure numbers: `Fig2C`, `Fig3`, `Fig4`, `Fig5`,
 `Fig6`, `Fig7`, `Fig8`. For the supplementary figures use `FigS` (all of them) or pick one:
-`FigS3`, `FigS6`, `FigS7`, `FigS8`. For example, `active_figures <- c("Fig8")` writes only
-`figures/Fig8_synteny_A.*` and `figures/Fig8_synteny_B.*`, and `active_figures <- c("FigS8")`
+`FigS3`, `FigS4`, `FigS5`, `FigS8`. For example, `active_figures <- c("Fig8")` writes only
+`figures/Fig8_synteny_A.*` and `figures/Fig8_synteny_B.*`, and `active_figures <- c("FigS5")`
 writes only the extension-distribution figure.
 
 > **Caching.** Cell output is cached in `r_cache/`. Delete that folder to force a full
@@ -209,13 +209,13 @@ heading and the `active_figures` selector tag are given for each.
 | **Fig 6B/C** — depth at 6 h + enrichment fold | `Figure 6B/6C` (`Fig6`) | `exp24_enrich_6h` | ✅ |
 | **Fig 7** — multiplexing (DORAS vs WGS) | `Figure 7` (`Fig7`) | `fig7_multiplexing` (simulation) | ✅ |
 | **Fig 8A/B** — flank conservation / synteny | `Figure 8` (`Fig8`) | `synteny_per_locus_minima` | ✅ |
-| **Fig S3** — readfish vs MinKNOW | `Figure S3` (`FigS3`) | `exp10_all` | ✅ |
-| **Fig S6** — model vs experiment (EXP25) | `Fig S6` (`FigS6`) | `exp25_model_curves`, `exp25_reference_sweep` | ✅ |
-| **Fig S7** — model ROI depth 95% HDI | `Fig S7` (`FigS7`) | `exp25_model_hdi` | ✅ |
-| **Fig S8** — distribution of the selected extension | `Fig S8` (`FigS8`) | `doras_optimal_extension` | ✅ |
+| **Fig S8** — readfish vs MinKNOW | `Figure S8` (`FigS8`) | `exp10_all` | ✅ |
+| **Fig S3** — model vs experiment (EXP25) | `Fig S3` (`FigS3`) | `exp25_model_curves`, `exp25_reference_sweep` | ✅ |
+| **Fig S4** — model ROI depth 95% HDI | `Fig S4` (`FigS4`) | `exp25_model_hdi` | ✅ |
+| **Fig S5** — distribution of the selected extension | `Fig S5` (`FigS5`) | `doras_optimal_extension` | ✅ |
 
 **Not reproduced (schematics / screenshots, by design):** main Fig 1, Fig 2A, Fig 2B;
-supplementary Fig S1, S2, S4, S5. No data figure is omitted.
+supplementary Fig S1, S2, S6, S7. No data figure is omitted.
 
 **Styling.** These are **data reproductions**: the plotted values and the qualitative
 patterns match the manuscript. Most panels keep the original working notebook's styling,
@@ -226,7 +226,7 @@ legends against the manuscript.
 
 **Tables.** Only manuscript **Table 2** is regenerated
 (`figures/table2_clinical_samples_revised.csv`). Manuscript Table 1 and supplementary
-Tables S1–S6 are not part of this package.
+Tables S1–S3 are not part of this package.
 
 ## Statistics and tables
 
@@ -257,9 +257,9 @@ RDS pin); run it through pixi so the bundled R is found.
 | Fig 6 | qmd `Figure 6` | pins `exp24_full`, `exp24_enrich_6h` | PRJNA1440396 |
 | Fig 7 | `python/src/11_fig7_multiplexing.py` | simulation | none |
 | Fig 8 | qmd `Figure 8` | pin `synteny_per_locus_minima` | PRJNA1440396 (derived) |
-| Fig S3 | qmd `Figure S3` | pin `exp10_all` | PRJNA1440396 (EXP07_readfish, SAMN65430190-195) |
-| Fig S6 / S7 | `python/doras_pymc_model.py` | simulation | none |
-| Fig S8 | qmd `Fig S8` | pin `doras_optimal_extension` | PRJNA1440396 |
+| Fig S8 | qmd `Figure S8` | pin `exp10_all` | PRJNA1440396 (EXP07_readfish, SAMN65430190-195) |
+| Fig S3 / S4 | `python/doras_pymc_model.py` | simulation | none |
+| Fig S5 | qmd `Fig S5` | pin `doras_optimal_extension` | PRJNA1440396 |
 | C. dip tail + imbalance (R1 M7, R2 M4) | `stats/01_ciph_tail.py` | pins `dipht_wgs_doras`, `table2_clinical_samples` | PRJNA1440396 |
 | E. coli per-barcode (R3) | `stats/02_ecoli_perbc.py` | pin `ecoli_timepoints_per_bc_summary` | PRJNA1440396 |
 | readfish benchmark (R3 M4) | `stats/04_readfish_benchmark.py` | pin `exp10_all` | PRJNA1440396 (EXP07_readfish) |
@@ -280,7 +280,7 @@ FASTQ-to-dataframe pipeline will be made available (TODO).
 
 ## Reproducing the simulations
 
-Fig 7 and Fig S6/S7 come from simulations, not from the R analysis board. The code is
+Fig 7 and Fig S3/S4 come from simulations, not from the R analysis board. The code is
 shipped under `python/`; the qmd only *reads* the resulting pins, so re-run a simulation
 and rebuild its pin if you want to regenerate the underlying numbers.
 
@@ -301,7 +301,7 @@ a fixed seed; the seed of the published run was not recorded, so absolute values
 differ slightly (the minimum trend matches). Copy the CSV
 into `DORASboard/fig7_multiplexing/` (or rebuild the pin) to refresh the qmd.
 
-**Fig S6 / S7 — PyMC model** (`python/doras_pymc_model.py`, a marimo notebook)
+**Fig S3 / S4 — PyMC model** (`python/doras_pymc_model.py`, a marimo notebook)
 
 ```bash
 pixi run model                        # opens the notebook in marimo
@@ -309,7 +309,7 @@ pixi run model                        # opens the notebook in marimo
 ```
 
 Writes `python/results/exp25_model_*.csv` (curves, HDI, optima, …), which back the
-`exp25_model_curves` / `exp25_model_hdi` pins used by the S6/S7 cells.
+`exp25_model_curves` / `exp25_model_hdi` pins used by the S3/S4 cells.
 
 ## Changes made to make it portable
 

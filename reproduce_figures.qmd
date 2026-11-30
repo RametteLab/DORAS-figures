@@ -62,20 +62,20 @@ so any single figure can be reproduced on its own (see *How to run*).
 | Fig 6B/C — depth at 6 h + enrichment fold | `Figure 6B/6C` (`Fig6`) | `exp24_enrich_6h` | Reproduced |
 | Fig 7 — multiplexing (DORAS vs WGS) | `Figure 7` (`Fig7`) | `fig7_multiplexing` | Reproduced |
 | Fig 8A/B — synteny / flank conservation | `Figure 8` (`Fig8`) | `synteny_per_locus_minima` | Reproduced |
-| Fig S3 — readfish vs MinKNOW | `Figure S3` (`FigS3`) | `exp10_all` | Reproduced |
-| Fig S6 — model vs experiment (EXP25) | `Fig S6` (`FigS6`) | `exp25_model_curves`, `exp25_reference_sweep` | Reproduced |
-| Fig S7 — model depth 95% HDI | `Fig S7` (`FigS7`) | `exp25_model_hdi` | Reproduced |
-| Fig S8 — distribution of the selected extension | `Fig S8` (`FigS8`) | `doras_optimal_extension` | Reproduced |
+| Fig S8 — readfish vs MinKNOW | `Figure S8` (`FigS8`) | `exp10_all` | Reproduced |
+| Fig S3 — model vs experiment (EXP25) | `Fig S3` (`FigS3`) | `exp25_model_curves`, `exp25_reference_sweep` | Reproduced |
+| Fig S4 — model depth 95% HDI | `Fig S4` (`FigS4`) | `exp25_model_hdi` | Reproduced |
+| Fig S5 — distribution of the selected extension | `Fig S5` (`FigS5`) | `doras_optimal_extension` | Reproduced |
 
 The section headings below use the **manuscript** figure numbers (NCOMMS-26-054299-T);
 the `active_figures` selector (see *How to run*) uses the tags in parentheses.
 
 **Not reproduced here (schematics / screenshots, by design):** main Fig 1, Fig 2A, Fig 2B;
-supplementary Fig S1, S2, S4, S5.
+supplementary Fig S1, S2, S6, S7.
 
-**Simulations.** Fig 7 and Fig S6/S7 are simulation outputs, not R-board analysis. The
+**Simulations.** Fig 7 and Fig S3/S4 are simulation outputs, not R-board analysis. The
 code lives in `python/`: `python/src/11_fig7_multiplexing.py` (Fig 7) and
-`python/doras_pymc_model.py` (a marimo notebook for the PyMC model behind S6/S7). See
+`python/doras_pymc_model.py` (a marimo notebook for the PyMC model behind S3/S4). See
 *Reproducing the simulations* in `README.md` for the exact commands.
 
 ## Setup
@@ -130,11 +130,11 @@ dir.create(figdir, showWarnings = TRUE)
 
 # --- Figure selector: edit this to run only the figures you are working on.
 # Main figures: "Fig2C", "Fig3", "Fig4", "Fig5", "Fig6", "Fig7", "Fig8".
-# Supplementary: "FigS" runs all of them, or pick one: "FigS3", "FigS6", "FigS7", "FigS8".
+# Supplementary: "FigS" runs all of them, or pick one: "FigS3", "FigS4", "FigS5", "FigS8".
 # To run everything, use c("Fig2C", "Fig3", "Fig4", "Fig5", "Fig6", "Fig7", "Fig8", "FigS").
 active_figures <- c("Fig2C", "Fig3", "Fig4", "Fig5", "Fig6", "Fig7", "Fig8", "FigS")
 fig_active <- function(fig) {
-  if (fig %in% c("FigS3", "FigS6", "FigS7", "FigS8", "FigReadfish"))
+  if (fig %in% c("FigS3", "FigS4", "FigS5", "FigS8", "FigReadfish"))
     fig %in% active_figures || "FigS" %in% active_figures
   else
     fig %in% active_figures
@@ -167,7 +167,7 @@ geom_text_size <- (text_size - 1.5) * 0.36
 if (any(c("Fig4", "Fig3", "Fig6", "FigS") %in% active_figures)) {
   exp12 <- pin_load("exp12_all")
 
-  # Optimal-reference coverage data used by Fig S3.
+  # Optimal-reference coverage data used by Fig S8.
   # (Reconstructed from the original notebook: optimal-ref subset of exp12.)
   exp12_wgs_opti_ref_df_cov <- exp12 |>
     filter(exp_name == "exp12_wgs_bc20_opti_ref")
@@ -745,15 +745,15 @@ ggsave(file.path(figdir, "Fig8_synteny_B.png"), Fig8B,
 
 ## Supplementary figures
 
-> **Simulation.** Fig S6/S7 read the `exp25_model_*` pins produced by the PyMC model in
+> **Simulation.** Fig S3/S4 read the `exp25_model_*` pins produced by the PyMC model in
 > `python/doras_pymc_model.py` (a marimo notebook). See *Reproducing the simulations* in
 > `README.md` for how to run it.
 
-### Fig S6 — EXP25 model (PyMC) vs experiment
+### Fig S3 — EXP25 model (PyMC) vs experiment
 
 > **Data:** pins `exp25_model_curves`, `exp25_reference_sweep`.
 
-```{r FigS6, eval = fig_active("FigS6")}
+```{r FigS3, eval = fig_active("FigS3")}
 exp25_curves <- pin_load("exp25_model_curves")
 exp25_sweep  <- pin_load("exp25_reference_sweep")
 
@@ -775,7 +775,7 @@ s6_exp <- exp25_sweep |>
 s6_df <- bind_rows(s6_model, s6_exp) |>
   mutate(condition = factor(condition, levels = c("sheared", "genomic")))
 
-FigS6 <- ggplot(s6_df, aes(ext_kb, norm,
+FigS3 <- ggplot(s6_df, aes(ext_kb, norm,
                            colour = source,
                            group = interaction(source, barcode))) +
   geom_line(linewidth = 0.6, alpha = 0.75) +
@@ -790,23 +790,23 @@ FigS6 <- ggplot(s6_df, aes(ext_kb, norm,
        colour = "source") +
   ggpubr::theme_pubclean(base_size = text_size)
 
-FigS6
-ggsave(file.path(figdir, "FigS6_model_vs_experiment.pdf"), FigS6,
+FigS3
+ggsave(file.path(figdir, "FigS3_model_vs_experiment.pdf"), FigS3,
        width = 20, height = 10, units = "cm", device = "pdf", bg = "white")
-ggsave(file.path(figdir, "FigS6_model_vs_experiment.png"), FigS6,
+ggsave(file.path(figdir, "FigS3_model_vs_experiment.png"), FigS3,
        width = 20, height = 10, units = "cm", device = "png", dpi = 300, bg = "white")
 ```
 
-### Fig S7 — EXP25 model ROI depth, 95% HDI
+### Fig S4 — EXP25 model ROI depth, 95% HDI
 
 > **Data:** pin `exp25_model_hdi`.
 
-```{r FigS7, eval = fig_active("FigS7")}
+```{r FigS4, eval = fig_active("FigS4")}
 hdi_raw <- pin_load("exp25_model_hdi")
 hdi_df <- hdi_raw |>
   mutate(condition = factor(condition, levels = c("sheared", "genomic")))
 
-FigS7 <- ggplot(hdi_df, aes(ext_kb, mean, colour = condition, fill = condition)) +
+FigS4 <- ggplot(hdi_df, aes(ext_kb, mean, colour = condition, fill = condition)) +
   geom_ribbon(aes(ymin = hdi_low, ymax = hdi_high), alpha = 0.25, colour = NA) +
   geom_line(linewidth = 0.9) +
   geom_point(size = 1.2) +
@@ -817,18 +817,18 @@ FigS7 <- ggplot(hdi_df, aes(ext_kb, mean, colour = condition, fill = condition))
        colour = "condition", fill = "condition") +
   ggpubr::theme_pubclean(base_size = text_size)
 
-FigS7
-ggsave(file.path(figdir, "FigS7_model_hdi.pdf"), FigS7,
+FigS4
+ggsave(file.path(figdir, "FigS4_model_hdi.pdf"), FigS4,
        width = 18, height = 10, units = "cm", device = "pdf", bg = "white")
-ggsave(file.path(figdir, "FigS7_model_hdi.png"), FigS7,
+ggsave(file.path(figdir, "FigS4_model_hdi.png"), FigS4,
        width = 18, height = 10, units = "cm", device = "png", dpi = 300, bg = "white")
 ```
 
-### Fig S8 — distribution of the model-selected extension
+### Fig S5 — distribution of the model-selected extension
 
 > **Data:** pin `doras_optimal_extension`.
 
-```{r FigS8, eval = fig_active("FigS8")}
+```{r FigS5, eval = fig_active("FigS5")}
 ext <- pin_load("doras_optimal_extension") |>
   filter(experiment != "EXP04",          # EXP04 not part of the published dataset
          is.finite(optimal_extension_kb)) |>  # 1 sample has no local read lengths
@@ -845,7 +845,7 @@ ext_lab <- ext |>
   summarise(n50_kb = round(median(n50_bp) / 1000, 1), .groups = "drop") |>
   mutate(label = paste0(experiment, "\n", species_short, "\nN50 ", n50_kb, " kb"))
 
-FigS8 <- ggplot(ext, aes(experiment, optimal_extension_kb, colour = species_short)) +
+FigS5 <- ggplot(ext, aes(experiment, optimal_extension_kb, colour = species_short)) +
   geom_jitter(width = 0.12, size = 1.6, alpha = 0.75) +
   stat_summary(fun = median, geom = "crossbar", width = 0.5, linewidth = 0.4,
                colour = "black", show.legend = FALSE) +
@@ -857,18 +857,18 @@ FigS8 <- ggplot(ext, aes(experiment, optimal_extension_kb, colour = species_shor
   ggpubr::theme_pubclean(base_size = text_size) +
   theme(axis.text.x = element_text(size = text_size - 1))
 
-FigS8
-ggsave(file.path(figdir, "FigS8_extension_distribution.pdf"), FigS8,
+FigS5
+ggsave(file.path(figdir, "FigS5_extension_distribution.pdf"), FigS5,
        width = 18, height = 10, units = "cm", device = "pdf", bg = "white")
-ggsave(file.path(figdir, "FigS8_extension_distribution.png"), FigS8,
+ggsave(file.path(figdir, "FigS5_extension_distribution.png"), FigS5,
        width = 18, height = 10, units = "cm", device = "png", dpi = 300, bg = "white")
 ```
 
-### Figure S3 — ReadUntil vs ReadFish
+### Figure S8 — ReadUntil vs ReadFish
 
 > **Data:** pin `exp10_all`.
 
-```{r FigReadfish, eval = fig_active("FigS3")}
+```{r FigReadfish, eval = fig_active("FigS8")}
 pin_load("exp10_all") |>
   group_by(Ref, exp_name, barcode) |>
   arrange(hours_elapsed) |>
@@ -885,8 +885,8 @@ pin_load("exp10_all") |>
   ylab("Density") +
   ggpubr::theme_pubclean()
 
-ggsave(file.path(figdir, "FigS3_readfish.pdf"), last_plot(),
+ggsave(file.path(figdir, "FigS8_readfish.pdf"), last_plot(),
        width = 10, height = 10, units = "cm", device = "pdf", dpi = 300)
-ggsave(file.path(figdir, "FigS3_readfish.png"), last_plot(),
+ggsave(file.path(figdir, "FigS8_readfish.png"), last_plot(),
        width = 10, height = 10, units = "cm", device = "png", dpi = 300, bg = "white")
 ```
