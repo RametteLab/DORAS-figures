@@ -757,14 +757,14 @@ ggsave(file.path(figdir, "Fig8_synteny_B.png"), Fig8B,
 exp25_curves <- pin_load("exp25_model_curves")
 exp25_sweep  <- pin_load("exp25_reference_sweep")
 
-s6_model <- exp25_curves |>
+s3_model <- exp25_curves |>
   filter(engine == "pymc") |>
   group_by(condition, barcode) |>
   mutate(norm = fold / max(fold)) |>
   ungroup() |>
   transmute(condition, barcode, ext_kb, norm, source = "model (PyMC fold)")
 
-s6_exp <- exp25_sweep |>
+s3_exp <- exp25_sweep |>
   filter(run != "wgs") |>
   group_by(condition, barcode) |>
   mutate(norm = fold_generated / max(fold_generated)) |>
@@ -772,10 +772,10 @@ s6_exp <- exp25_sweep |>
   transmute(condition, barcode, ext_kb = extension_kb, norm,
             source = "experiment (fold generated bp)")
 
-s6_df <- bind_rows(s6_model, s6_exp) |>
+s3_df <- bind_rows(s3_model, s3_exp) |>
   mutate(condition = factor(condition, levels = c("sheared", "genomic")))
 
-FigS3 <- ggplot(s6_df, aes(ext_kb, norm,
+FigS3 <- ggplot(s3_df, aes(ext_kb, norm,
                            colour = source,
                            group = interaction(source, barcode))) +
   geom_line(linewidth = 0.6, alpha = 0.75) +

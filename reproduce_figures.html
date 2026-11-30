@@ -1726,14 +1726,14 @@ substituted for — (U+2014)</code></pre>
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb86"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb86-1"><a href="#cb86-1" aria-hidden="true" tabindex="-1"></a>exp25_curves <span class="ot">&lt;-</span> <span class="fu">pin_load</span>(<span class="st">"exp25_model_curves"</span>)</span>
 <span id="cb86-2"><a href="#cb86-2" aria-hidden="true" tabindex="-1"></a>exp25_sweep  <span class="ot">&lt;-</span> <span class="fu">pin_load</span>(<span class="st">"exp25_reference_sweep"</span>)</span>
 <span id="cb86-3"><a href="#cb86-3" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb86-4"><a href="#cb86-4" aria-hidden="true" tabindex="-1"></a>s6_model <span class="ot">&lt;-</span> exp25_curves <span class="sc">|&gt;</span></span>
+<span id="cb86-4"><a href="#cb86-4" aria-hidden="true" tabindex="-1"></a>s3_model <span class="ot">&lt;-</span> exp25_curves <span class="sc">|&gt;</span></span>
 <span id="cb86-5"><a href="#cb86-5" aria-hidden="true" tabindex="-1"></a>  <span class="fu">filter</span>(engine <span class="sc">==</span> <span class="st">"pymc"</span>) <span class="sc">|&gt;</span></span>
 <span id="cb86-6"><a href="#cb86-6" aria-hidden="true" tabindex="-1"></a>  <span class="fu">group_by</span>(condition, barcode) <span class="sc">|&gt;</span></span>
 <span id="cb86-7"><a href="#cb86-7" aria-hidden="true" tabindex="-1"></a>  <span class="fu">mutate</span>(<span class="at">norm =</span> fold <span class="sc">/</span> <span class="fu">max</span>(fold)) <span class="sc">|&gt;</span></span>
 <span id="cb86-8"><a href="#cb86-8" aria-hidden="true" tabindex="-1"></a>  <span class="fu">ungroup</span>() <span class="sc">|&gt;</span></span>
 <span id="cb86-9"><a href="#cb86-9" aria-hidden="true" tabindex="-1"></a>  <span class="fu">transmute</span>(condition, barcode, ext_kb, norm, <span class="at">source =</span> <span class="st">"model (PyMC fold)"</span>)</span>
 <span id="cb86-10"><a href="#cb86-10" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb86-11"><a href="#cb86-11" aria-hidden="true" tabindex="-1"></a>s6_exp <span class="ot">&lt;-</span> exp25_sweep <span class="sc">|&gt;</span></span>
+<span id="cb86-11"><a href="#cb86-11" aria-hidden="true" tabindex="-1"></a>s3_exp <span class="ot">&lt;-</span> exp25_sweep <span class="sc">|&gt;</span></span>
 <span id="cb86-12"><a href="#cb86-12" aria-hidden="true" tabindex="-1"></a>  <span class="fu">filter</span>(run <span class="sc">!=</span> <span class="st">"wgs"</span>) <span class="sc">|&gt;</span></span>
 <span id="cb86-13"><a href="#cb86-13" aria-hidden="true" tabindex="-1"></a>  <span class="fu">group_by</span>(condition, barcode) <span class="sc">|&gt;</span></span>
 <span id="cb86-14"><a href="#cb86-14" aria-hidden="true" tabindex="-1"></a>  <span class="fu">mutate</span>(<span class="at">norm =</span> fold_generated <span class="sc">/</span> <span class="fu">max</span>(fold_generated)) <span class="sc">|&gt;</span></span>
@@ -1741,10 +1741,10 @@ substituted for — (U+2014)</code></pre>
 <span id="cb86-16"><a href="#cb86-16" aria-hidden="true" tabindex="-1"></a>  <span class="fu">transmute</span>(condition, barcode, <span class="at">ext_kb =</span> extension_kb, norm,</span>
 <span id="cb86-17"><a href="#cb86-17" aria-hidden="true" tabindex="-1"></a>            <span class="at">source =</span> <span class="st">"experiment (fold generated bp)"</span>)</span>
 <span id="cb86-18"><a href="#cb86-18" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb86-19"><a href="#cb86-19" aria-hidden="true" tabindex="-1"></a>s6_df <span class="ot">&lt;-</span> <span class="fu">bind_rows</span>(s6_model, s6_exp) <span class="sc">|&gt;</span></span>
+<span id="cb86-19"><a href="#cb86-19" aria-hidden="true" tabindex="-1"></a>s3_df <span class="ot">&lt;-</span> <span class="fu">bind_rows</span>(s3_model, s3_exp) <span class="sc">|&gt;</span></span>
 <span id="cb86-20"><a href="#cb86-20" aria-hidden="true" tabindex="-1"></a>  <span class="fu">mutate</span>(<span class="at">condition =</span> <span class="fu">factor</span>(condition, <span class="at">levels =</span> <span class="fu">c</span>(<span class="st">"sheared"</span>, <span class="st">"genomic"</span>)))</span>
 <span id="cb86-21"><a href="#cb86-21" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb86-22"><a href="#cb86-22" aria-hidden="true" tabindex="-1"></a>FigS3 <span class="ot">&lt;-</span> <span class="fu">ggplot</span>(s6_df, <span class="fu">aes</span>(ext_kb, norm,</span>
+<span id="cb86-22"><a href="#cb86-22" aria-hidden="true" tabindex="-1"></a>FigS3 <span class="ot">&lt;-</span> <span class="fu">ggplot</span>(s3_df, <span class="fu">aes</span>(ext_kb, norm,</span>
 <span id="cb86-23"><a href="#cb86-23" aria-hidden="true" tabindex="-1"></a>                           <span class="at">colour =</span> source,</span>
 <span id="cb86-24"><a href="#cb86-24" aria-hidden="true" tabindex="-1"></a>                           <span class="at">group =</span> <span class="fu">interaction</span>(source, barcode))) <span class="sc">+</span></span>
 <span id="cb86-25"><a href="#cb86-25" aria-hidden="true" tabindex="-1"></a>  <span class="fu">geom_line</span>(<span class="at">linewidth =</span> <span class="fl">0.6</span>, <span class="at">alpha =</span> <span class="fl">0.75</span>) <span class="sc">+</span></span>

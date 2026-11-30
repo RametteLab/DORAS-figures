@@ -21,10 +21,10 @@ is one analysis-ready dataframe.
 | `ciph_per_barcode_time` | parquet | 40 x 7 | stats | 2026-11-22 | 2 |
 | `ciph_per_locus_time` | parquet | 277 x 5 | stats | 2026-11-22 | 2 |
 | `dipht_wgs_doras` | parquet | 44659 x 34 | Fig 5A, stats | 2026-09-03 | 1 |
-| `doras_optimal_extension` | parquet | 92 x 22 | Fig S8 | 2026-11-28 | 1 |
+| `doras_optimal_extension` | parquet | 92 x 22 | Fig S5 | 2026-11-28 | 1 |
 | `ecoli_per_barcode` | parquet | 118 x 6 | stats | 2026-10-26 | 1 |
 | `ecoli_timepoints_per_bc_summary` | parquet | 118 x 4 | stats (Fig 6) | 2026-10-26 | 1 |
-| `exp10_all` | rds | 3586 x 28 | Fig S3 | 2024-07-16 | 1 |
+| `exp10_all` | rds | 3586 x 28 | Fig S8 | 2024-07-16 | 1 |
 | `exp12_all` | rds | 6458394 x 29 | Fig 4 | 2025-03-07 | 1 |
 | `exp15_as_gsize_ecoli` | parquet | 71115 x 29 | Fig 4B | 2026-08-28 | 1 |
 | `exp17_vres_doras_wgs` | parquet | 81692 x 30 | Fig 5B, stats | 2026-09-03 | 1 |
@@ -34,16 +34,16 @@ is one analysis-ready dataframe.
 | `exp25_generated_bp_table` | parquet | 54 x 17 | stats | 2026-11-22 | 1 |
 | `exp25_model_calibration` | parquet | 16 x 6 | stats | 2026-11-05 | 2 |
 | `exp25_model_conc_fit` | parquet | 4 x 8 | stats | 2026-11-22 | 2 |
-| `exp25_model_curves` | parquet | 96 x 8 | Fig S6 | 2026-11-22 | 6 |
+| `exp25_model_curves` | parquet | 96 x 8 | Fig S3 | 2026-11-22 | 6 |
 | `exp25_model_depth_draws` | parquet | 336000 x 6 | stats | 2026-11-03 | 1 |
 | `exp25_model_depth_hist` | parquet | 640 x 5 | stats | 2026-11-22 | 2 |
-| `exp25_model_hdi` | parquet | 16 x 6 | Fig S7 | 2026-11-22 | 5 |
+| `exp25_model_hdi` | parquet | 16 x 6 | Fig S4 | 2026-11-22 | 5 |
 | `exp25_model_optima` | parquet | 12 x 4 | stats | 2026-10-30 | 3 |
 | `exp25_model_ppc` | parquet | 16 x 11 | stats | 2026-11-22 | 3 |
 | `exp25_model_size_quantiles` | parquet | 16 x 5 | stats | 2026-11-22 | 2 |
 | `exp25_model_uncertainty` | parquet | 16 x 16 | stats | 2026-11-22 | 5 |
 | `exp25_model_vs_exp` | parquet | 6 x 7 | stats | 2026-11-22 | 4 |
-| `exp25_reference_sweep` | parquet | 54 x 20 | Fig 3, S6 | 2026-11-22 | 3 |
+| `exp25_reference_sweep` | parquet | 54 x 20 | Fig 3, S3 | 2026-11-22 | 3 |
 | `exp25_roi_reads_per_gene` | parquet | 378 x 4 | stats | 2026-10-26 | 1 |
 | `fig7_multiplexing` | parquet | 40 x 6 | Fig 7 | 2026-11-21 | 2 |
 | `readfish_per_locus_time` | parquet | 126 x 6 | stats | 2026-10-26 | 1 |
@@ -290,7 +290,7 @@ reads divided by the barcode's own generated bp, normalised to the WGS baseline.
 Per barcode x locus: `max_cov_ext` / `max_cov_qry` are the maximum mean depth in the first 6 h
 of the extension and query phases; `enrich_norm` is the yield-normalised enrichment fold.
 
-### `doras_optimal_extension` (Figure S8)
+### `doras_optimal_extension` (Figure S5)
 
 Per sample: `optimal_extension_kb` is the model-selected per-side extension; `n50_bp` /
 `q90_bp` / `q99_bp` are read-length statistics; `read_length_source` names the WGS input.
