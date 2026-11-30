@@ -1,0 +1,22 @@
+# Large analysis data — downloaded from Zenodo (see README.md), not committed
+DORASboard/
+
+# Rendered outputs are tracked (figures/, reproduce_figures.html, reproduce_figures_files/)
+# Stat outputs
+stats/results/
+results/
+
+# knitr cell cache (speeds re-renders; delete to force full recompute)
+r_cache/
+
+# renv: the project library is large and restorable — renv's own renv/.gitignore
+# ignores renv/library/; activate.R + settings.json stay tracked.
+*.Rproj
+
+# OS / editor cruft
+.DS_Store
+.vdoc.*.r
+.pixi/
+
+# Local backups of removed inputs (not part of the package)
+_backup/

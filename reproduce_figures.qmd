@@ -1,0 +1,890 @@
+---
+title: "DORAS — Manuscript & Supplementary figure reproduction"
+author: "lborcard"
+date: "R version `r R.version.string`"
+format:
+  html:
+    toc: true
+    toc-depth: 3
+    number-sections: true
+    theme: cosmo
+    code-fold: false
+fig-path: figures/
+execute:
+  echo: true
+  warning: true
+  message: false
+  error: true
+  cache: true
+  cache-dir: r_cache/
+---
+
+::: {.callout-note}
+**Purpose.** This document reproduces the manuscript and supplementary figures of the
+DORAS paper (NCOMMS-26-054299-T) from the analysis data, so that a reviewer can run it
+end-to-end in a plain R environment. See `README.md` for the exact setup steps
+(renv + the pins board from Zenodo).
+:::
+
+## How to run
+
+1. Follow `README.md` — install packages via **renv** (`renv::restore()`) and place the
+   `DORASboard` pins board (Zenodo) inside this folder.
+2. Render with `quarto render reproduce_figures.qmd` (or **Knit** in Positron / RStudio).
+3. All figures are written to `./figures/`.
+
+**Working on a single figure:** set `active_figures` at the top of the `globals` cell
+(e.g. `active_figures <- c("Fig5")`) and Knit. Only the matching figure cells (and the
+pins they need) run; everything else is skipped. The selector uses the manuscript figure
+numbers; the full set is `c("Fig2C", "Fig3", "Fig4", "Fig5", "Fig6", "Fig7", "Fig8", "FigS")`.
+Cell output is cached in `r_cache/`, so unchanged
+cells are skipped on re-render — delete that folder to force a full recompute.
+
+All paths in this file are **relative to this folder** — no absolute paths remain.
+
+## Scope and known gaps
+
+Every data-driven figure is reproduced from the pinned analysis data in
+`DORASboard` (downloaded from Zenodo). The Python model notebook and scripts are
+shipped in `python/` for inspection and re-running the simulations.
+
+Each figure section below opens with a **Data** line naming the pin(s) it uses,
+so any single figure can be reproduced on its own (see *How to run*).
+
+| Manuscript figure | qmd section (selector) | Source | Status |
+|-------------------|------------------------|--------|--------|
+| Fig 2C — WGS vs standard-AS depth | `Figure 2C` (`Fig2C`) | `asmlst_full_dataset` | Reproduced |
+| Fig 3 — fold vs extension (EXP25) | `Figure 3` (`Fig3`) | `exp25_reference_sweep` | Reproduced |
+| Fig 4A — read length + q99 | `Figure 4` (`Fig4`) | `exp12_all` | Reproduced |
+| Fig 4B — per-barcode completion | `Figure 4` (`Fig4`) | `exp12_all`, `exp15_as_gsize_ecoli` | Reproduced |
+| Fig 5A/B — clinical isolates (C. dip, VRE) | `Figure 5` (`Fig5`) | `dipht_wgs_doras`, `exp17_vres_doras_wgs` | Reproduced |
+| Fig 6A — E. coli timeline | `Figure 6` (`Fig6`) | `exp24_full` | Reproduced |
+| Fig 6B/C — depth at 6 h + enrichment fold | `Figure 6B/6C` (`Fig6`) | `exp24_enrich_6h` | Reproduced |
+| Fig 7 — multiplexing (DORAS vs WGS) | `Figure 7` (`Fig7`) | `fig7_multiplexing` | Reproduced |
+| Fig 8A/B — synteny / flank conservation | `Figure 8` (`Fig8`) | `synteny_per_locus_minima` | Reproduced |
+| Fig S3 — readfish vs MinKNOW | `Figure S3` (`FigS3`) | `exp10_all` | Reproduced |
+| Fig S6 — model vs experiment (EXP25) | `Fig S6` (`FigS6`) | `exp25_model_curves`, `exp25_reference_sweep` | Reproduced |
+| Fig S7 — model depth 95% HDI | `Fig S7` (`FigS7`) | `exp25_model_hdi` | Reproduced |
+| Fig S8 — distribution of the selected extension | `Fig S8` (`FigS8`) | `doras_optimal_extension` | Reproduced |
+
+The section headings below use the **manuscript** figure numbers (NCOMMS-26-054299-T);
+the `active_figures` selector (see *How to run*) uses the tags in parentheses.
+
+**Not reproduced here (schematics / screenshots, by design):** main Fig 1, Fig 2A, Fig 2B;
+supplementary Fig S1, S2, S4, S5.
+
+**Simulations.** Fig 7 and Fig S6/S7 are simulation outputs, not R-board analysis. The
+code lives in `python/`: `python/src/11_fig7_multiplexing.py` (Fig 7) and
+`python/doras_pymc_model.py` (a marimo notebook for the PyMC model behind S6/S7). See
+*Reproducing the simulations* in `README.md` for the exact commands.
+
+## Setup
+
+```{r packages}
+library(pins)
+library(data.table)
+library(ggpubr)
+library(tidyverse)
+library(RColorBrewer)
+# Three pins (dipht_wgs_doras, exp15_as_gsize_ecoli, exp17_vres_doras_wgs) are
+# stored as Parquet; pins uses nanoparquet to read them. Declared explicitly so
+# renv records it in the lock and renv::restore() installs it for a reviewer.
+library(nanoparquet)
+```
+
+```{r globals}
+# Anchor to this qmd's folder regardless of the host's CWD. Positron/RStudio
+# Knit defaults to the project root, so relative paths would not resolve from
+# there; this sets the working directory to the folder this qmd lives in.
+qmd_dir <- dirname(Sys.getenv("QUARTO_SOURCE_FILE",
+                              Sys.getenv("KNITR_FILE_PATH", "")))
+if (nzchar(qmd_dir) && file.exists(file.path(qmd_dir, "scripts"))) {
+  setwd(qmd_dir)
+}
+rm(qmd_dir)
+# Load the study helper functions (CovToTimetoX, timeline_to_x_plot, ...)
+source("scripts/scripts_AS_study.R") # nolint
+
+# Pins board — download it from Zenodo and place it either inside figures_repro/
+# or at the repo root; this searches the current folder and its parents for it.
+board_candidates <- c(
+  "DORASboard",
+  file.path("..", "DORASboard"),
+  file.path("..", "..", "DORASboard"),
+  file.path("..", "..", "..", "DORASboard")
+)
+board_hits <- board_candidates[dir.exists(board_candidates)]
+if (length(board_hits) == 0) {
+  stop("DORASboard/ not found. Download it from Zenodo and place it in ",
+       normalizePath("."), " or the repo root.")
+}
+myboard <- pins::board_folder(board_hits[[1]])
+message("Using board: ", normalizePath(board_hits[[1]]))
+
+# Output / input locations, all relative to this folder
+figdir  <- "figures"
+datadir <- "data"
+dir.create(figdir, showWarnings = TRUE)
+
+# --- Figure selector: edit this to run only the figures you are working on.
+# Main figures: "Fig2C", "Fig3", "Fig4", "Fig5", "Fig6", "Fig7", "Fig8".
+# Supplementary: "FigS" runs all of them, or pick one: "FigS3", "FigS6", "FigS7", "FigS8".
+# To run everything, use c("Fig2C", "Fig3", "Fig4", "Fig5", "Fig6", "Fig7", "Fig8", "FigS").
+active_figures <- c("Fig2C", "Fig3", "Fig4", "Fig5", "Fig6", "Fig7", "Fig8", "FigS")
+fig_active <- function(fig) {
+  if (fig %in% c("FigS3", "FigS6", "FigS7", "FigS8", "FigReadfish"))
+    fig %in% active_figures || "FigS" %in% active_figures
+  else
+    fig %in% active_figures
+}
+
+# Lazy pin loader: each pin is read at most once per run, only if a figure that
+# needs it is active. Keeps single-figure runs fast.
+pin_load <- function(name) {
+  if (exists(name, envir = globalenv(), inherits = FALSE)) {
+    return(get(name, envir = globalenv()))
+  }
+  val <- pins::pin_read(myboard, name)
+  assign(name, val, envir = globalenv())
+  val
+}
+
+# Shared styling
+wgs_color   = RColorBrewer::brewer.pal(2, "Dark2")[2]
+as_color    = RColorBrewer::brewer.pal(2, "Dark2")[1]
+doras_color = "#2CAD81"
+base_colors = c("C.Diph WGS" = "#004D40", "C.Diph DORAS" = "#2CAD81")
+text_size <- 9
+x_values <- c("10X", "20X", "30X", "40X")
+geom_text_size <- (text_size - 1.5) * 0.36
+```
+
+```{r shared-data}
+# Load exp12 (the big pin, ~6.5 M rows) only if an active figure needs it.
+# (Reconstructed: in the original working notebook `exp12 <- pin_read(myboard, "exp12_all")`.)
+if (any(c("Fig4", "Fig3", "Fig6", "FigS") %in% active_figures)) {
+  exp12 <- pin_load("exp12_all")
+
+  # Optimal-reference coverage data used by Fig S3.
+  # (Reconstructed from the original notebook: optimal-ref subset of exp12.)
+  exp12_wgs_opti_ref_df_cov <- exp12 |>
+    filter(exp_name == "exp12_wgs_bc20_opti_ref")
+}
+```
+
+## Figure 2C — WGS vs standard-AS depth
+
+> **Data:** pin `asmlst_full_dataset`.
+
+```{r Fig1_A_1, eval = fig_active("Fig2C")}
+asmlst_full_exp06 <- pin_load("asmlst_full_dataset")
+
+asmlst_full_exp06 <- asmlst_full_exp06 |>
+  ungroup() |>
+  mutate(exp_name = factor(
+    exp_name,
+    levels = c("exp_06_ctl", "20240327_X1_ASMLST_EXP06_Ecoli_AS_IFIK", "exp_07_as_5k"),
+    labels = c("WGS", "Enriched MLST (AS)", "Enriched MLST (AS_Longer)")
+  )) |>
+  mutate(mean_cov = cumsum_read_aln / RefSize, .by = c(exp_name, barcode, Ref))
+
+# Size of the reads for each experiment
+asmlst_full_exp06 |>
+  filter(exp_name %in% c("WGS", "Enriched MLST (AS)")) |>
+  summarize(mean_size = mean(ReadLen), .by = "exp_name")
+
+# Read-length distribution per experiment
+asmlst_full_exp06 |>
+  filter(exp_name %in% c("WGS", "Enriched MLST (AS)")) |>
+  ggplot(aes(x = ReadLen, fill = exp_name, label = mean(ReadLen)), alpha = .4) +
+  geom_density() +
+  scale_fill_manual(values = c("WGS" = wgs_color, "Enriched MLST (AS)" = as_color)) +
+  ylab("Read Length (bp)") +
+  ggpubr::theme_pubclean(base_size = 14) +
+  theme(legend.title = element_blank())
+
+# Enrichment over time (WGS vs Enriched MLST AS), first 2 h
+Fig1_A_1 <- asmlst_full_exp06 |>
+  filter(hours_elapsed <= 2) |>
+  filter(!barcode %in% c("barcode03", "barcode04")) |>
+  filter(exp_name %in% c("WGS", "Enriched MLST (AS)")) |>
+  ggplot(aes(y = cumsum_read_aln / RefSize, x = hours_elapsed, color = exp_name)) +
+  geom_point(alpha = 0.3) +
+  ylab("Mean Coverage (X)") +
+  xlab("Time (hours)") +
+  geom_smooth() +
+  scale_color_manual(values = c("WGS" = wgs_color, "Enriched MLST (AS)" = as_color)) +
+  theme(legend.position = "none") +
+  scale_y_continuous(breaks = seq(0, 100, 10)) +
+  ggpubr::theme_pubclean(base_size = text_size) +
+  theme(legend.title = element_blank())
+Fig1_A_1
+```
+
+```{r Fig1_A_2, eval = fig_active("Fig2C")}
+# Max mean coverage reached at 2 h, barcodes 01/02
+Fig1_A_2 <- asmlst_full_exp06 |>
+  filter(hours_elapsed <= 2) |>
+  filter(barcode %in% c("barcode01", "barcode02")) |>
+  filter(exp_name %in% c("WGS", "Enriched MLST (AS)")) |>
+  mutate(mean_coverage = cumsum_read_aln / RefSize, .by = c(exp_name, barcode, Ref)) |>
+  mutate(max_mean_coverage = max(mean_coverage), .by = c(exp_name, barcode, Ref)) |>
+  ggplot(aes(x = max_mean_coverage, fill = exp_name)) +
+  geom_density() +
+  scale_fill_manual(values = c("WGS" = wgs_color, "Enriched MLST (AS)" = as_color)) +
+  coord_flip() +
+  ggpubr::theme_pubclean(base_size = text_size) +
+  theme(
+    legend.position = "none", panel.grid = element_blank(), aspect.ratio = 5 / 2,
+    legend.title = element_blank(), axis.text = element_blank(),
+    axis.title = element_blank(), axis.line = element_blank(),
+    axis.ticks = element_blank(), text = element_blank(),
+    panel.grid.major = element_line(linewidth = 0),
+    panel.grid.minor = element_line(linewidth = 0)
+  )
+Fig1_A_2
+
+fig1_a_alt <- ggarrange(Fig1_A_1, Fig1_A_2, ncol = 2, widths = c(1.2, 0.5),
+                        heights = c(1, 1), common.legend = TRUE, align = "hv")
+fig1_a_alt
+ggsave(file.path(figdir, "Fig1_alt.png"), fig1_a_alt,
+       width = 14, height = 12, units = "cm", device = "png", bg = "white", dpi = 300)
+```
+
+## Figure 3 — reference-extension size determines enrichment (EXP25)
+
+> **Data:** pin `exp25_reference_sweep`.
+
+```{r Fig3, eval = fig_active("Fig3")}
+exp25_sweep <- pin_load("exp25_reference_sweep")
+exp25_fold <- exp25_sweep |>
+  filter(run != "wgs") |>
+  mutate(condition = factor(condition, levels = c("sheared", "genomic")))
+
+exp25_fold_summ <- exp25_fold |>
+  summarise(mean = mean(fold_generated), sd = sd(fold_generated),
+            .by = c(condition, extension_kb))
+
+Fig3_fold <- ggplot() +
+  geom_point(data = exp25_fold,
+             aes(x = extension_kb, y = fold_generated, colour = condition),
+             size = 1.6, alpha = 0.55) +
+  geom_line(data = exp25_fold_summ,
+            aes(x = extension_kb, y = mean, colour = condition), linewidth = 0.9) +
+  geom_errorbar(data = exp25_fold_summ,
+                aes(x = extension_kb, ymin = mean - sd, ymax = mean + sd, colour = condition),
+                width = 0.7) +
+  scale_colour_manual(values = c(sheared = "#0072B2", genomic = "#D55E00")) +
+  labs(x = "extension (kb per side)",
+       y = "ROI fold vs WGS (per generated bp)",
+       colour = "condition") +
+  ggpubr::theme_pubclean(base_size = text_size)
+
+Fig3_fold
+ggsave(file.path(figdir, "Fig3_fold_vs_extension.pdf"), Fig3_fold,
+       width = 16, height = 10, units = "cm", device = "pdf", bg = "white")
+ggsave(file.path(figdir, "Fig3_fold_vs_extension.png"), Fig3_fold,
+       width = 16, height = 10, units = "cm", device = "png", dpi = 300, bg = "white")
+```
+
+## Figure 4 — reference-extension validation
+
+> **Data:** pins `exp12_all`, `exp15_as_gsize_ecoli`.
+
+```{r Fig2_A_timeline, eval = fig_active("Fig4")}
+exp12_all <- pin_load("exp12_all")
+exp15_all <- pin_load("exp15_as_gsize_ecoli")
+
+# The DORAS (genomic-size) point underperforms at 40X on the `icd` locus, which
+# pulls its curve to the right. To show reviewers this is locus-specific (not a
+# general DORAS effect), we plot the timeline two ways: with all 7 MLST loci
+# (as in the manuscript) and excluding the underperforming `icd` locus.
+#
+# IMPORTANT: the `icd` filter must be applied BEFORE CovToTimetoX, because
+# CovToTimetoX sets `ref_bc = n_distinct(Ref)` per barcode, and
+# timeline_to_x_plot then filters `ref_bc == n_distinct(Ref)`. Filtering after
+# CovToTimetoX leaves ref_bc = 7 while n_distinct = 6, so almost every point
+# is dropped. (Same pattern as EXP06_AS.qmd for exp15, line ~2685.)
+exp12_15_with_icd <- bind_rows(
+  CovToTimetoX(exp12_all |> filter(exp_name %in% c("WGS", "Enriched MLST (AS)"))),
+  CovToTimetoX(exp15_all)
+)
+exp12_15_without_icd <- bind_rows(
+  CovToTimetoX(exp12_all |> filter(exp_name %in% c("WGS", "Enriched MLST (AS)")) |> filter(Ref != "icd")),
+  CovToTimetoX(exp15_all |> filter(Ref != "icd"))
+)
+
+fig2a_mktimeline <- function(df) {
+  timeline_to_x_plot(
+    df |>
+      mutate(exp_name = factor(
+        exp_name,
+        levels = c("Enriched MLST (AS)", "WGS", "Genomic Size (AS)"),
+        labels = c("AS", "WGS", "DORAS")
+      )),
+    x_values = c("10X", "20X", "30X", "40X"),
+    # keys must match the factor LABELS used in the data ("AS", "WGS", "DORAS")
+    colors_exp = c("DORAS" = doras_color, "AS" = "#1E88E5", "WGS" = wgs_color)
+  ) +
+    scale_x_continuous(limits = c(0, 65), breaks = seq(0, 100, 10))
+}
+
+Fig2_A_timeline_with_icd <- fig2a_mktimeline(exp12_15_with_icd) +
+  ggplot2::ggtitle("Fig 2A — Time to X coverage, all 7 loci (incl. icd)")
+Fig2_A_timeline_without_icd <- fig2a_mktimeline(exp12_15_without_icd) +
+  ggplot2::ggtitle("Fig 2A — Time to X coverage, excluding the icd locus")
+
+# Keep the manuscript figure (all 7 loci) as the default so downstream panels are
+# unchanged.
+Fig2_A_timeline <- Fig2_A_timeline_with_icd
+
+# Display both, each clearly titled and saved to its own file.
+Fig2_A_timeline_with_icd
+Fig2_A_timeline_without_icd
+ggsave(file.path(figdir, "Fig2A_with_icd.pdf"), Fig2_A_timeline_with_icd,
+       width = 16, height = 9, units = "cm", device = "pdf", bg = "white")
+ggsave(file.path(figdir, "Fig2A_with_icd.png"), Fig2_A_timeline_with_icd,
+       width = 16, height = 9, units = "cm", device = "png", dpi = 300, bg = "white")
+ggsave(file.path(figdir, "Fig2A_without_icd.pdf"), Fig2_A_timeline_without_icd,
+       width = 16, height = 9, units = "cm", device = "pdf", bg = "white")
+ggsave(file.path(figdir, "Fig2A_without_icd.png"), Fig2_A_timeline_without_icd,
+       width = 16, height = 9, units = "cm", device = "png", dpi = 300, bg = "white")
+```
+
+```{r Fig2_A_data, eval = fig_active("Fig4")}
+Fig2_A_timeline_data <- Fig2_A_timeline_with_icd$data
+Fig2_A_timeline_data_noicd <- Fig2_A_timeline_without_icd$data
+write_csv(Fig2_A_timeline_data, file.path(figdir, "Fig2A_timeline_data_with_icd.csv"))
+write_csv(Fig2_A_timeline_data_noicd, file.path(figdir, "Fig2A_timeline_data_without_icd.csv"))
+Fig2_A_timeline_data
+```
+
+### Fig 2B — Read-length distribution and optimal reference
+
+```{r Fig2_q99, eval = fig_active("Fig4")}
+exp12_all <- pin_load("exp12_all")
+exp12_wgs_text <- exp12_all |>
+  filter(exp_name == "WGS") |>
+  summarize(
+    ReadLen = mean(ReadLen),   # representative read length per barcode (was a bare col pre-dplyr 1.1; unused downstream)
+    max_length_bc = max(ReadLen),
+    q99_bc = mean(quantile(ReadLen, 0.99)[[1]]),
+    .by = barcode
+  ) |>
+  summarize(
+    ReadLen = mean(ReadLen),
+    mean_q99 = floor(mean(q99_bc)),
+    mean_max = mean(max_length_bc),
+    mean_max_text = paste("Mean Of Max length:", mean(max_length_bc)),
+    mean_q99_text = paste("Q99 Read Length:\n", floor(mean(q99_bc))),
+    sd_q99 = floor(sd(q99_bc))
+  )
+
+fig2_q99 <- exp12_all |>
+  filter(exp_name == "WGS") |>
+  mutate(q99_bc = quantile(ReadLen, 0.99)[[1]], .by = c(barcode, exp_name)) |>
+  mutate(ReadLen, mean_q99_text = mean(q99_bc), sd_q99 = sd(q99_bc)) |>
+  ggplot(aes(x = ReadLen, label = unique(mean_q99_text)), color = wgs_color) +
+  geom_histogram(fill = wgs_color, binwidth = 50) +
+  geom_vline(linetype = "dashed", mapping = aes(xintercept = mean_q99_text)) +
+  scale_x_continuous(limits = c(0, 55000)) +
+  geom_label(data = exp12_wgs_text, aes(y = 200, x = mean_q99),
+             size = geom_text_size, nudge_x = 9000) +
+  geom_vline(data = exp12_wgs_text, aes(xintercept = mean_max), linetype = "solid") +
+  ylab("Count (Reads)") +
+  xlab("Read Length (bp)") +
+  ggpubr::theme_pubclean(base_size = text_size) +
+  theme(aspect.ratio = 10 / 9)
+fig2_q99
+ggsave(file.path(figdir, "Fig4A_read_length.pdf"), fig2_q99,
+       width = 16, height = 10, units = "cm", device = "pdf", bg = "white")
+ggsave(file.path(figdir, "Fig4A_read_length.png"), fig2_q99,
+       width = 16, height = 10, units = "cm", device = "png", dpi = 300, bg = "white")
+```
+
+## Figure 5 — Clinical isolates
+
+> **Data:** pins `dipht_wgs_doras`, `exp17_vres_doras_wgs`.
+
+```{r Fig5_dipht, eval = fig_active("Fig5")}
+x_values = c("10X", "20X", "30X", "40X")
+
+Dipht_Wgs_doras_plot <- pin_load("dipht_wgs_doras") |>
+  droplevels.data.frame() |>
+  filter(ref_bc %in% c(7), bc_count %in% c(20), time_to_x %in% x_values) |>
+  mutate(time_to_x = factor(time_to_x, levels = (x_values))) |>
+  # per-barcode time to completion (slowest of the 7 loci) -> triangles
+  reframe(
+    time_complete_per_bc = max(time_to_x_val),
+    time_to_x_val = time_to_x_val,
+    .by = c(time_to_x, exp_name, barcode)
+  ) |>
+  reframe(
+    time_complete = max(time_to_x_val),
+    mean_time_to_x = mean(time_to_x_val),
+    time_complete_per_bc = time_complete_per_bc,
+    barcode = barcode,
+    .by = c(time_to_x, exp_name)
+  ) |>
+  ungroup() |>
+  distinct() |>
+  ggplot(aes(x = time_complete, y = time_to_x, fill = exp_name, label = round(time_complete, 1))) +
+  geom_text(aes(x = time_complete, y = time_to_x),
+            size = (text_size - 1.5) * 0.36, check_overlap = TRUE, nudge_y = 0.5) +
+  geom_point(size = 3, shape = 25, position = position_nudge(y = 0.2)) +
+  geom_jitter(aes(x = time_complete_per_bc, y = time_to_x),
+              size = 1, alpha = 0.5, shape = 22,
+              position = position_jitterdodge(jitter.width = 0, dodge.width = 0.5),
+              show.legend = FALSE) +
+  geom_point(aes(x = mean_time_to_x, y = time_to_x, color = exp_name),
+             shape = 21, size = 3, color = "black") +
+  scale_fill_manual(values = c("DORAS" = "#2CAD81", "WGS" = wgs_color, "AS" = "#1E88E5")) +
+  xlab("") +
+  ylab("Mean Coverage (X)") +
+  guides(fill = guide_legend(title = "Timepoint\nall samples",
+                             override.aes = list(shape = c(25), size = 5))) +
+  scale_x_continuous(limits = c(0, 65), minor_breaks = seq(0, 100, 5),
+                     breaks = seq(0, 100, 10)) +
+  theme_pubclean(base_size = text_size) +
+  theme(axis.ticks = element_blank())
+Dipht_Wgs_doras_plot
+```
+
+```{r Fig5_vres, eval = fig_active("Fig5")}
+exp17_doras_df_time_to_x <- CovToTimetoX(pin_load("exp17_vres_doras_wgs"))
+
+exp17_vres_doras_plot <- exp17_doras_df_time_to_x |>
+  filter(ref_bc %in% c(7), bc_count >= 18, time_to_x %in% x_values) |>
+  mutate(time_to_x = factor(time_to_x, levels = (x_values))) |>
+  reframe(time_complete_per_bc = max(time_to_x_val), time_to_x_val = time_to_x_val,
+          .by = c(time_to_x, exp_name, barcode)) |>
+  reframe(time_complete = max(time_to_x_val), mean_time_to_x = mean(time_to_x_val),
+          time_complete_per_bc = time_complete_per_bc, barcode = barcode,
+          .by = c(time_to_x, exp_name)) |>
+  ungroup() |>
+  distinct(time_complete, time_complete_per_bc, mean_time_to_x, .keep_all = TRUE) |>
+  ggplot(aes(x = time_complete, y = time_to_x, fill = exp_name, label = round(time_complete, 1))) +
+  geom_text(aes(x = time_complete, y = time_to_x), size = geom_text_size,
+            check_overlap = TRUE, nudge_y = 0.5) +
+  geom_point(size = 3, shape = 25, position = position_nudge(y = 0.2)) +
+  geom_jitter(aes(x = time_complete_per_bc, y = time_to_x),
+              size = 1, alpha = 0.5, shape = 22,
+              position = position_jitterdodge(dodge.width = 0.5, jitter.width = 0),
+              show.legend = FALSE) +
+  geom_point(aes(x = mean_time_to_x, y = time_to_x, color = exp_name),
+             shape = 21, size = 3, color = "black") +
+  scale_fill_manual(values = c("DORAS" = "#2CAD81", "WGS" = wgs_color)) +
+  xlab("") +
+  ylab("Mean Coverage (X)") +
+  guides(fill = guide_legend(title = "Timepoint\nall samples",
+                             override.aes = list(shape = c(25), size = 5))) +
+  scale_x_continuous(limits = c(0, 65), minor_breaks = seq(0, 100, 5),
+                     breaks = seq(0, 100, 10)) +
+  theme_pubclean(base_size = text_size) +
+  theme(axis.ticks = element_blank())
+```
+
+```{r Fig5_panel, eval = fig_active("Fig5")}
+Fig5_pannel <- ggpubr::ggarrange(Dipht_Wgs_doras_plot, exp17_vres_doras_plot,
+                                 nrow = 2, labels = c("A. C.diphtheriae", "B. VREs"),
+                                 common.legend = TRUE)
+Fig5_pannel
+ggsave(file.path(figdir, "Fig5_panel_reviews.pdf"), Fig5_pannel,
+       width = 14, height = 12, units = "cm", device = "pdf", dpi = 300)
+
+# Table 2 (clinical samples)
+Table2_Clinical_samples <- dplyr::bind_rows(
+  Dipht_Wgs_doras_plot$data |> mutate(species = "dipht"),
+  exp17_vres_doras_plot$data |> mutate(species = "vre")
+) |>
+  pivot_wider(names_from = exp_name,
+              values_from = c("time_complete_per_bc", "mean_time_to_x"))
+write_csv(Table2_Clinical_samples, file.path(figdir, "table2_clinical_samples_revised.csv"))
+Table2_Clinical_samples
+```
+
+## Figure 6 — E. coli DORAS vs WGS timeline
+
+> **Data:** pin `exp24_full`.
+
+```{r Fig6, eval = fig_active("Fig6")}
+exp24_full <- pin_load("exp24_full")
+
+# As in Fig 4B, plot the timeline two ways: all 7 MLST loci and excluding the
+# underperforming `icd` locus. The `icd` filter must be applied BEFORE
+# CovToTimetoX (see the Figure 4 section for why).
+exp24_with_icd <- CovToTimetoX(exp24_full)
+exp24_without_icd <- CovToTimetoX(exp24_full |> filter(Ref != "icd"))
+
+fig6a_mktimeline <- function(df) {
+  timeline_to_x_plot(
+    df, size_text = text_size, x_values = x_values,
+    colors_exp = c(doras_color, wgs_color)
+  ) + scale_x_continuous(limits = c(0, 72))
+}
+
+Fig6A_with_icd <- fig6a_mktimeline(exp24_with_icd) +
+  ggplot2::ggtitle("Fig 6A — E. coli DORAS vs WGS, all 7 loci (incl. icd)")
+Fig6A_without_icd <- fig6a_mktimeline(exp24_without_icd) +
+  ggplot2::ggtitle("Fig 6A — E. coli DORAS vs WGS, excluding the icd locus")
+
+Fig6A_with_icd
+Fig6A_without_icd
+ggsave(file.path(figdir, "Fig6A_timeline_with_icd.pdf"), Fig6A_with_icd,
+       width = 20, height = 12, units = "cm", device = "pdf", bg = "white")
+ggsave(file.path(figdir, "Fig6A_timeline_with_icd.png"), Fig6A_with_icd,
+       width = 20, height = 12, units = "cm", device = "png", dpi = 300, bg = "white")
+ggsave(file.path(figdir, "Fig6A_timeline_without_icd.pdf"), Fig6A_without_icd,
+       width = 20, height = 12, units = "cm", device = "pdf", bg = "white")
+ggsave(file.path(figdir, "Fig6A_timeline_without_icd.png"), Fig6A_without_icd,
+       width = 20, height = 12, units = "cm", device = "png", dpi = 300, bg = "white")
+```
+
+```{r Fig6_ecoli_icd, eval = fig_active("Fig6")}
+# ICD gene in the ATCC control (barcode20) vs clinical isolates
+exp24_full |>
+  mutate(control = if_else(barcode == "barcode20", "ATCC", "CLINICAL")) |>
+  filter(hours_elapsed < 10) |>
+  filter(exp_name == "doras") |>
+  ggplot(aes(x = max_cov, fill = control)) +
+  geom_density(aes(linetype = exp_name)) +
+  ggpubr::theme_pubclean() +
+  facet_wrap(. ~ Ref)
+```
+
+### Figure 6B/C — depth at 6 h and yield-normalised enrichment fold
+
+> **Data:** pin `exp24_enrich_6h`.
+
+Both panels come from the `exp24_enrich_6h` pin (140 rows = 20 barcodes × 7 MLST
+loci). `max_cov_ext` / `max_cov_qry` are the maximum mean depth reached in the
+first 6 h of each phase; `enrich_norm` is the phase-2 / phase-1 depth ratio
+normalised to each barcode's own yield in that phase. Colours match the
+manuscript figure (Phase 1 = navy, Phase 2 = light blue, red = mean fold).
+
+```{r Fig6B, eval = fig_active("Fig6")}
+fig6bc <- pin_load("exp24_enrich_6h")
+
+# Wide -> long: one row per (barcode x Ref x phase)
+fig6b_long <- fig6bc |>
+  pivot_longer(c(max_cov_ext, max_cov_qry),
+               names_to = "phase", values_to = "max_cov") |>
+  mutate(phase = factor(phase,
+                        levels = c("max_cov_ext", "max_cov_qry"),
+                        labels = c("Phase 1", "Phase 2")))
+
+phase_colors <- c("Phase 1" = "#224085", "Phase 2" = "#2CADE6")
+
+Fig6B <- ggplot(fig6b_long, aes(x = max_cov, fill = phase)) +
+  geom_histogram(binwidth = 8, position = "identity") +
+  scale_fill_manual(values = phase_colors, name = NULL) +
+  labs(x = "Depth", y = "Count") +
+  ggpubr::theme_pubclean(base_size = text_size) +
+  theme(legend.position = "top")
+
+Fig6B
+ggsave(file.path(figdir, "Fig6B_depth_6h.pdf"), Fig6B,
+       width = 12, height = 9, units = "cm", device = "pdf", bg = "white")
+ggsave(file.path(figdir, "Fig6B_depth_6h.png"), Fig6B,
+       width = 12, height = 9, units = "cm", device = "png", dpi = 300, bg = "white")
+```
+
+```{r Fig6C, eval = fig_active("Fig6")}
+Fig6C <- ggplot(fig6bc, aes(x = enrich_norm)) +
+  geom_histogram(binwidth = 1, fill = "#B4B6B8", colour = "#B4B6B8") +
+  geom_vline(xintercept = mean(fig6bc$enrich_norm), colour = "red",
+             linewidth = 0.6) +
+  labs(x = "Enrichment fold", y = "Count") +
+  ggpubr::theme_pubclean(base_size = text_size)
+
+Fig6C
+ggsave(file.path(figdir, "Fig6C_enrichment_fold.pdf"), Fig6C,
+       width = 12, height = 9, units = "cm", device = "pdf", bg = "white")
+ggsave(file.path(figdir, "Fig6C_enrichment_fold.png"), Fig6C,
+       width = 12, height = 9, units = "cm", device = "png", dpi = 300, bg = "white")
+```
+
+## Figure 7 — multiplexing: DORAS vs WGS vs batch size
+
+> **Data:** pin `fig7_multiplexing` (from `python/src/11_fig7_multiplexing.py`).
+
+> **Simulation.** This panel reads the `fig7_multiplexing` pin, which is produced by
+> `python/src/11_fig7_multiplexing.py` (`pixi run fig7`). Re-run that script and rebuild
+> the pin to regenerate the figure from scratch.
+>
+> **Seed.** The simulation is stochastic (five draws). The random seed used for the
+> published Figure 7 was not recorded, so the absolute values here can differ slightly
+> from the manuscript (the trend, and in particular the minimum, matches). The limiting
+> metric is the **minimum** depth across samples x loci (the triangles): it decides
+> whether every locus reaches the 20x threshold.
+
+```{r Fig7, eval = fig_active("Fig7")}
+fig7 <- pin_load("fig7_multiplexing") |>
+  mutate(arm = factor(arm, levels = c("doras", "wgs")))
+
+Fig7 <- ggplot(fig7) +
+  geom_errorbar(aes(n_bc, mean, ymin = mean - mean_sd, ymax = mean + mean_sd,
+                    colour = arm), width = 0.4) +
+  geom_line(aes(n_bc, mean, colour = arm), linewidth = 0.9) +
+  geom_point(aes(n_bc, mean, colour = arm), size = 2) +
+  geom_point(data = filter(fig7, min >= 20), aes(n_bc, min, colour = arm),
+             shape = 17, size = 2.6) +
+  geom_point(data = filter(fig7, min < 20), aes(n_bc, min, colour = arm),
+             shape = 25, size = 2.6, fill = NA) +
+  geom_hline(yintercept = 20, linetype = "dashed", colour = "#222222") +
+  scale_colour_manual(values = c(doras = "#009E73", wgs = "#E69F00"),
+                      labels = c(doras = "DORAS", wgs = "WGS"), name = NULL) +
+  scale_y_log10() +
+  labs(x = "number of samples / barcodes", y = "depth (reads per ROI)") +
+  ggpubr::theme_pubclean(base_size = text_size)
+
+Fig7
+ggsave(file.path(figdir, "Fig7_multiplexing.pdf"), Fig7,
+       width = 16, height = 10, units = "cm", device = "pdf", bg = "white")
+ggsave(file.path(figdir, "Fig7_multiplexing.png"), Fig7,
+       width = 16, height = 10, units = "cm", device = "png", dpi = 300, bg = "white")
+```
+
+## Figure 8 — conservation and synteny of the MLST flanks
+
+> **Data:** pin `synteny_per_locus_minima`.
+>
+> **Styling.** The published figure was first drawn in Python; this R version is
+> restyled to match the manuscript (species colours, panel order, full species names,
+> the minimum as an open bar) while staying reproducible from the pin.
+
+```{r Fig8, eval = fig_active("Fig8")}
+sp_labs <- c(dipht = "C. diphtheriae", vres = "E. faecium (VRE)", ecoli = "E. coli")
+sp_cols <- c("C. diphtheriae" = "#1B9E77", "E. faecium (VRE)" = "#D95F02",
+             "E. coli" = "#377EB8")
+locus_lv <- c(
+  paste("dipht", c("atpA", "dnaE", "dnaK", "fusA", "leuA", "odhA", "rpoB"), sep = "__"),
+  paste("vres",  c("adk", "atpA", "ddl", "gdh", "gyd", "pstS", "purK"), sep = "__"),
+  paste("ecoli", c("adk", "purA", "icd", "mdh", "fumC", "gyrB", "recA"), sep = "__")
+)
+
+syn <- pin_load("synteny_per_locus_minima") |>
+  mutate(
+    sp = factor(species, levels = c("dipht", "vres", "ecoli"), labels = sp_labs),
+    side = factor(side, levels = c("flank5", "flank3"), labels = c("5'", "3'")),
+    locus_id = factor(paste(species, locus, sep = "__"), levels = locus_lv)
+  )
+
+# --- Panel A: median (solid bar) and minimum (open bar), per locus and flank ---
+syn_a <- syn |>
+  pivot_longer(c(median_pct, min_pct), names_to = "stat", values_to = "pct") |>
+  mutate(
+    stat = factor(stat, levels = c("median_pct", "min_pct"),
+                  labels = c("median", "minimum")),
+    combo = factor(paste(stat, side),
+                   levels = c("median 5'", "median 3'", "minimum 5'", "minimum 3'"))
+  )
+
+Fig8A <- ggplot(syn_a, aes(locus_id, pct, group = combo)) +
+  geom_col(data = filter(syn_a, stat == "median"),
+           aes(fill = sp, alpha = side),
+           position = position_dodge(width = 0.9), width = 0.22, colour = NA) +
+  geom_col(data = filter(syn_a, stat == "minimum"),
+           aes(colour = sp, linetype = side), fill = NA,
+           position = position_dodge(width = 0.9), width = 0.22, linewidth = 0.4) +
+  facet_wrap(~sp, scales = "free_x", nrow = 1) +
+  scale_x_discrete(labels = function(x) sub(".*__", "", x)) +
+  scale_fill_manual(values = sp_cols, guide = "none") +
+  scale_colour_manual(values = sp_cols, guide = "none") +
+  scale_alpha_manual(values = c("5'" = 1, "3'" = 0.45), name = "median flank") +
+  scale_linetype_manual(values = c("5'" = "solid", "3'" = "dashed"),
+                        name = "minimum flank") +
+  guides(alpha = guide_legend(override.aes = list(fill = c("#4D4D4D", "#B3B3B3"))),
+         linetype = guide_legend(override.aes = list(colour = "black"))) +
+  labs(x = NULL, y = "pairwise identity (%)") +
+  ggpubr::theme_pubclean(base_size = text_size) +
+  theme(axis.text.x = element_text(angle = 45, hjust = 1), legend.position = "top")
+
+# --- Panel B: same ST vs all pairs, horizontal, minimum marked ---
+syn_b <- bind_rows(
+  transmute(syn, sp, group = "same ST",
+            median_pct = same_ST_median_pct, min_pct = same_ST_min_pct),
+  transmute(syn, sp, group = "all pairs",
+            median_pct = median_pct, min_pct = min_pct)
+) |>
+  group_by(sp, group) |>
+  summarise(median_pct = median(median_pct), min_pct = min(min_pct), .groups = "drop") |>
+  mutate(group = factor(group, levels = c("same ST", "all pairs")),
+         gy = if_else(group == "same ST", 2, 1))
+
+Fig8B <- ggplot(syn_b, aes(x = median_pct, y = gy)) +
+  geom_rect(aes(xmin = 0, xmax = median_pct, ymin = gy - 0.28, ymax = gy + 0.28,
+                fill = sp, alpha = group)) +
+  geom_segment(aes(x = min_pct, xend = min_pct, y = gy - 0.28, yend = gy + 0.28),
+               colour = "black", linewidth = 0.8) +
+  geom_text(aes(x = min_pct, label = sprintf("min %.1f", min_pct)),
+            hjust = -0.12, vjust = 0.5, size = 2.6) +
+  facet_wrap(~sp, nrow = 1) +
+  scale_fill_manual(values = sp_cols, guide = "none") +
+  scale_alpha_manual(values = c("same ST" = 1, "all pairs" = 0.4), name = NULL) +
+  scale_y_continuous(breaks = c(1, 2), labels = c("all pairs", "same ST"),
+                     limits = c(0.4, 2.6)) +
+  coord_cartesian(xlim = c(50, 115)) +
+  labs(x = "pairwise identity (%)", y = NULL) +
+  ggpubr::theme_pubclean(base_size = text_size) +
+  theme(legend.position = "top")
+
+print(Fig8A)
+print(Fig8B)
+ggsave(file.path(figdir, "Fig8_synteny_A.pdf"), Fig8A,
+       width = 24, height = 11, units = "cm", device = "pdf", bg = "white")
+ggsave(file.path(figdir, "Fig8_synteny_A.png"), Fig8A,
+       width = 24, height = 11, units = "cm", device = "png", dpi = 300, bg = "white")
+ggsave(file.path(figdir, "Fig8_synteny_B.pdf"), Fig8B,
+       width = 24, height = 9, units = "cm", device = "pdf", bg = "white")
+ggsave(file.path(figdir, "Fig8_synteny_B.png"), Fig8B,
+       width = 24, height = 9, units = "cm", device = "png", dpi = 300, bg = "white")
+```
+
+## Supplementary figures
+
+> **Simulation.** Fig S6/S7 read the `exp25_model_*` pins produced by the PyMC model in
+> `python/doras_pymc_model.py` (a marimo notebook). See *Reproducing the simulations* in
+> `README.md` for how to run it.
+
+### Fig S6 — EXP25 model (PyMC) vs experiment
+
+> **Data:** pins `exp25_model_curves`, `exp25_reference_sweep`.
+
+```{r FigS6, eval = fig_active("FigS6")}
+exp25_curves <- pin_load("exp25_model_curves")
+exp25_sweep  <- pin_load("exp25_reference_sweep")
+
+s6_model <- exp25_curves |>
+  filter(engine == "pymc") |>
+  group_by(condition, barcode) |>
+  mutate(norm = fold / max(fold)) |>
+  ungroup() |>
+  transmute(condition, barcode, ext_kb, norm, source = "model (PyMC fold)")
+
+s6_exp <- exp25_sweep |>
+  filter(run != "wgs") |>
+  group_by(condition, barcode) |>
+  mutate(norm = fold_generated / max(fold_generated)) |>
+  ungroup() |>
+  transmute(condition, barcode, ext_kb = extension_kb, norm,
+            source = "experiment (fold generated bp)")
+
+s6_df <- bind_rows(s6_model, s6_exp) |>
+  mutate(condition = factor(condition, levels = c("sheared", "genomic")))
+
+FigS6 <- ggplot(s6_df, aes(ext_kb, norm,
+                           colour = source,
+                           group = interaction(source, barcode))) +
+  geom_line(linewidth = 0.6, alpha = 0.75) +
+  geom_point(size = 1.2, alpha = 0.75) +
+  facet_wrap(~condition) +
+  scale_colour_manual(values = c(
+    "experiment (fold generated bp)" = "#0072B2",
+    "model (PyMC fold)" = "#D55E00"
+  )) +
+  labs(x = "extension (kb per side)",
+       y = "normalised to own max",
+       colour = "source") +
+  ggpubr::theme_pubclean(base_size = text_size)
+
+FigS6
+ggsave(file.path(figdir, "FigS6_model_vs_experiment.pdf"), FigS6,
+       width = 20, height = 10, units = "cm", device = "pdf", bg = "white")
+ggsave(file.path(figdir, "FigS6_model_vs_experiment.png"), FigS6,
+       width = 20, height = 10, units = "cm", device = "png", dpi = 300, bg = "white")
+```
+
+### Fig S7 — EXP25 model ROI depth, 95% HDI
+
+> **Data:** pin `exp25_model_hdi`.
+
+```{r FigS7, eval = fig_active("FigS7")}
+hdi_raw <- pin_load("exp25_model_hdi")
+hdi_df <- hdi_raw |>
+  mutate(condition = factor(condition, levels = c("sheared", "genomic")))
+
+FigS7 <- ggplot(hdi_df, aes(ext_kb, mean, colour = condition, fill = condition)) +
+  geom_ribbon(aes(ymin = hdi_low, ymax = hdi_high), alpha = 0.25, colour = NA) +
+  geom_line(linewidth = 0.9) +
+  geom_point(size = 1.2) +
+  scale_colour_manual(values = c(sheared = "#0072B2", genomic = "#D55E00")) +
+  scale_fill_manual(values = c(sheared = "#0072B2", genomic = "#D55E00")) +
+  labs(x = "extension (kb per side)",
+       y = "model ROI depth (mean + 95% HDI)",
+       colour = "condition", fill = "condition") +
+  ggpubr::theme_pubclean(base_size = text_size)
+
+FigS7
+ggsave(file.path(figdir, "FigS7_model_hdi.pdf"), FigS7,
+       width = 18, height = 10, units = "cm", device = "pdf", bg = "white")
+ggsave(file.path(figdir, "FigS7_model_hdi.png"), FigS7,
+       width = 18, height = 10, units = "cm", device = "png", dpi = 300, bg = "white")
+```
+
+### Fig S8 — distribution of the model-selected extension
+
+> **Data:** pin `doras_optimal_extension`.
+
+```{r FigS8, eval = fig_active("FigS8")}
+ext <- pin_load("doras_optimal_extension") |>
+  filter(experiment != "EXP04",          # EXP04 not part of the published dataset
+         is.finite(optimal_extension_kb)) |>  # 1 sample has no local read lengths
+  mutate(experiment = factor(experiment,
+           levels = c("EXP02", "EXP06", "EXP03_VRE", "EXP03_dipht", "EXP05")),
+         species_short = recode(species,
+           "Escherichia coli" = "E. coli",
+           "Enterococcus faecium" = "E. faecium",
+           "Corynebacterium diphtheriae" = "C. diphtheriae"))
+
+# per-experiment N50 (median of the per-sample N50) for the axis labels
+ext_lab <- ext |>
+  group_by(experiment, species_short) |>
+  summarise(n50_kb = round(median(n50_bp) / 1000, 1), .groups = "drop") |>
+  mutate(label = paste0(experiment, "\n", species_short, "\nN50 ", n50_kb, " kb"))
+
+FigS8 <- ggplot(ext, aes(experiment, optimal_extension_kb, colour = species_short)) +
+  geom_jitter(width = 0.12, size = 1.6, alpha = 0.75) +
+  stat_summary(fun = median, geom = "crossbar", width = 0.5, linewidth = 0.4,
+               colour = "black", show.legend = FALSE) +
+  scale_colour_manual(values = c("E. coli" = "#0072B2",
+                                 "E. faecium" = "#D55E00",
+                                 "C. diphtheriae" = "#009E73"), name = NULL) +
+  scale_x_discrete(labels = setNames(ext_lab$label, ext_lab$experiment)) +
+  labs(x = NULL, y = "selected per-side extension (kb)") +
+  ggpubr::theme_pubclean(base_size = text_size) +
+  theme(axis.text.x = element_text(size = text_size - 1))
+
+FigS8
+ggsave(file.path(figdir, "FigS8_extension_distribution.pdf"), FigS8,
+       width = 18, height = 10, units = "cm", device = "pdf", bg = "white")
+ggsave(file.path(figdir, "FigS8_extension_distribution.png"), FigS8,
+       width = 18, height = 10, units = "cm", device = "png", dpi = 300, bg = "white")
+```
+
+### Figure S3 — ReadUntil vs ReadFish
+
+> **Data:** pin `exp10_all`.
+
+```{r FigReadfish, eval = fig_active("FigS3")}
+pin_load("exp10_all") |>
+  group_by(Ref, exp_name, barcode) |>
+  arrange(hours_elapsed) |>
+  mutate(total_bases = cumsum(ReadLen)) |>
+  arrange(hours_elapsed) |>
+  mutate(cumsum_read_len = cumsum(ReadLen)) |>
+  mutate(cumsum_read_aln = cumsum(ReadAln)) |>
+  filter(hours_elapsed <= 2) |>
+  filter(exp_name != "exp10_ctl") |>
+  mutate(max_cov = max(cumsum_read_len / RefLen)) |>
+  ggplot(aes(x = max_cov, fill = exp_name)) +
+  geom_density(alpha = 0.5) +
+  xlab("Mean coverage (X)") +
+  ylab("Density") +
+  ggpubr::theme_pubclean()
+
+ggsave(file.path(figdir, "FigS3_readfish.pdf"), last_plot(),
+       width = 10, height = 10, units = "cm", device = "pdf", dpi = 300)
+ggsave(file.path(figdir, "FigS3_readfish.png"), last_plot(),
+       width = 10, height = 10, units = "cm", device = "png", dpi = 300, bg = "white")
+```

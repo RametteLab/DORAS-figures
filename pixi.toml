@@ -1,0 +1,59 @@
+[workspace]
+name = "doras-figures-repro"
+version = "0.1.0"
+description = "DORAS revision — figure reproduction (R + Python) from the analysis board"
+authors = ["Borcard Loïc Vivien <loic.borcard@unibe.ch>"]
+channels = ["conda-forge", "bioconda"]
+platforms = ["osx-arm64", "linux-64"]
+
+[dependencies]
+# --- R (figure reproduction: reproduce_figures.qmd + scripts/) ---
+r-base = ">=4.4,<4.6"
+r-tidyverse = "*"
+"r-data.table" = "*"
+r-ggpubr = "*"
+r-rcolorbrewer = "*"
+r-scales = "*"
+r-pins = "*"
+r-nanoparquet = "*"
+# --- Python (board reading + analysis) ---
+python = "3.12.*"
+numpy = "*"
+pandas = "*"
+pyarrow = "*"
+scipy = "*"
+matplotlib = "*"
+seaborn = "*"
+biopython = "*"
+marimo = "*"
+mafft = "*"
+minimap2 = "*"
+samtools = "*"
+r-svglite = ">=2.2.2,<3"
+
+[pypi-dependencies]
+altair = ">=5.5,<6"
+vl-convert-python = ">=1.7,<2"
+tabulate = ">=0.9,<1"
+pymc = ">=6.3,<7"
+pytensor = ">=3.0,<4"
+arviz = "*"
+pysam = ">=0.20,<0.24"
+edlib = "*"
+
+[tasks]
+# Figure reproduction (R)
+render = "quarto render reproduce_figures.qmd"
+pins = "Rscript scripts/make_figure_pins.R"
+# Simulations / model (Python) — code shipped in python/
+fig7 = "python python/src/11_fig7_multiplexing.py"
+# Statistics (Python) — recompute the reported stats from the board + data/
+stats-ciph = "python stats/01_ciph_tail.py"
+stats-ecoli = "python stats/02_ecoli_perbc.py"
+stats-readfish = "python stats/04_readfish_benchmark.py"
+stats-exp25 = "python stats/06_exp25_stats.py"
+stats-calibration = "python stats/08_exp25_model_calibration.py"
+
+[tasks.model]
+cmd = "marimo edit doras_pymc_model.py"
+cwd = "python"
