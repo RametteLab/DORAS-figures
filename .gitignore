@@ -20,3 +20,6 @@ r_cache/
 
 # Local backups of removed inputs (not part of the package)
 _backup/
+
+# Editor / IDE
+.idea/
