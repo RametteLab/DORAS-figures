@@ -105,8 +105,9 @@ rm(qmd_dir)
 # Load the study helper functions (CovToTimetoX, timeline_to_x_plot, ...)
 source("scripts/scripts_AS_study.R") # nolint
 
-# Pins board — download it from Zenodo and place it either inside figures_repro/
-# or at the repo root; this searches the current folder and its parents for it.
+# Pins board — download it from Zenodo (https://doi.org/10.5281/zenodo.24648518)
+# and place it either inside figures_repro/ or at the repo root; this searches the
+# current folder and its parents for it.
 board_candidates <- c(
   "DORASboard",
   file.path("..", "DORASboard"),
@@ -115,7 +116,8 @@ board_candidates <- c(
 )
 board_hits <- board_candidates[dir.exists(board_candidates)]
 if (length(board_hits) == 0) {
-  stop("DORASboard/ not found. Download it from Zenodo and place it in ",
+  stop("DORASboard/ not found. Download it from Zenodo ",
+       "(https://doi.org/10.5281/zenodo.24648518) and place it in ",
        normalizePath("."), " or the repo root.")
 }
 myboard <- pins::board_folder(board_hits[[1]])

@@ -109,7 +109,7 @@ unzip DORASboard.zip -d .
   export DORAS_BOARD=/absolute/path/to/DORASboard
   ```
 
-**Zenodo DOI (board):** *<TO DO: fill in after upload>*
+**Zenodo DOI (board):** https://doi.org/10.5281/zenodo.24648518
 
 ### The 36 pins
 

@@ -1,7 +1,8 @@
 # DORASboard — data dictionary
 
 Every figure and statistic in this package is drawn from the pins board `DORASboard/`
-(downloaded from Zenodo; see the README). A *pin* is one analysis-ready dataframe.
+(downloaded from Zenodo, https://doi.org/10.5281/zenodo.24648518; see the README). A *pin*
+is one analysis-ready dataframe.
 
 - **How to read a pin.** R: `pins::pin_read(myboard, "<pin>")`. Python: `from board import
   read_pin; read_pin("<pin>")` (`stats/board.py`). Both loaders read the **latest version**
