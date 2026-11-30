@@ -40,88 +40,208 @@ def _0(mo):
 
 @app.cell
 def _1(mo):
+
     number_bc_ui = mo.ui.number(label="Number of barcodes", start=1, step=1, stop=100, value=20)
     number_roi_ui = mo.ui.number(label="Number of ROI", start=1, step=1, stop=100, value=7)
-    k_ui = mo.ui.number(label="Positions k (reads simulated from the size model)", start=50, step=1, stop=2000, value=301)
+    k_ui = mo.ui.number(label="Positions k (reads simulated from the size model)", start=50, step=100, stop=10000, value=1000)
     quantile_ui = mo.ui.number(label="Quantile of the length", start=0.1, stop=0.99, step=0.05, value=0.9)
+    read_mu_ui = mo.ui.number(label="Read-length mean (bp)", start=500, step=100, stop=50000, value=4000)
+    read_sigma_ui = mo.ui.number(label="Read-length sd (bp)", start=100, step=100, stop=50000, value=5500)
     genome_size_ui = mo.ui.number(label="Size of the genome (Mb, default E.Coli 4.6)", start=1 * 10**6, stop=10 * 10**9, step=0.2 * 10**6, value=4.6 * 10**6)
     roi_length_ui = mo.ui.number(label="Length of each ROI", start=500, step=100, stop=50000, value=500)
     time_ui = mo.ui.number(label="Experiment time (h)", start=1, step=1, stop=72, value=1)
     bases_ui = mo.ui.number(label="Optional GBase (0 = from time and pores)", start=0, step=0.2, stop=500, value=0)
     conc_bc_ui = mo.ui.number(label="Concentration barcodes (Dirichlet)", start=1, step=1, stop=100, value=10)
     conc_loci_ui = mo.ui.number(label="Concentration loci (Dirichlet)", start=1, step=1, stop=100, value=10)
-    samples_ui = mo.ui.number(label="Prior samples (realizations)", start=100, step=100, stop=20000, value=500)
-    cells_ui = mo.ui.number(label="Sampled cells per run (position x ROI)", start=50, step=50, stop=5000, value=200)
+    samples_ui = mo.ui.number(label="Prior samples (realizations)", start=100, step=100, stop=20000, value=200)
+    cells_ui = mo.ui.number(label="Sampled cells per run (position x ROI)", start=50, step=50, stop=5000, value=100)
     draw_ui = mo.ui.number(label="Draw to inspect (realization index)", start=0, step=1, stop=1999, value=0)
-    run_pmc_btn = mo.ui.run_button(label="Re-run prior sampling (new seed)", kind="neutral")
+    run_pmc_btn = mo.ui.run_button(label="New seed (re-sample the prior)", kind="neutral")
 
-    _layout_model = mo.vstack([
-        mo.md("### Model"),
-        number_bc_ui, number_roi_ui, k_ui, quantile_ui,
-        genome_size_ui, roi_length_ui, time_ui, bases_ui,
-    ])
-    _layout_sampling = mo.vstack([
-        mo.md("### Prior sampling"),
-        conc_bc_ui, conc_loci_ui, samples_ui, cells_ui, draw_ui, run_pmc_btn,
-    ])
-    _layout = mo.hstack([_layout_model, _layout_sampling])
-    _layout
-    return (
-        bases_ui,
-        cells_ui,
-        conc_bc_ui,
-        conc_loci_ui,
-        draw_ui,
-        genome_size_ui,
-        k_ui,
-        number_bc_ui,
-        number_roi_ui,
-        quantile_ui,
-        roi_length_ui,
-        run_pmc_btn,
-        samples_ui,
-        time_ui,
+    params_form = (
+        mo.md(
+            "### Model\n\n"
+            "{number_bc}\n{number_roi}\n{k}\n{quantile}\n{read_mu}\n{read_sigma}\n"
+            "{genome_size}\n{roi_length}\n{time}\n{bases}\n\n"
+            "### Prior sampling\n\n"
+            "{conc_bc}\n{conc_loci}\n{samples}\n{cells}\n{draw}\n\n"
+            "_Set the parameters, then press **Confirm and run**._"
+        )
+        .batch(
+            number_bc=number_bc_ui,
+            number_roi=number_roi_ui,
+            k=k_ui,
+            quantile=quantile_ui,
+            read_mu=read_mu_ui,
+            read_sigma=read_sigma_ui,
+            genome_size=genome_size_ui,
+            roi_length=roi_length_ui,
+            time=time_ui,
+            bases=bases_ui,
+            conc_bc=conc_bc_ui,
+            conc_loci=conc_loci_ui,
+            samples=samples_ui,
+            cells=cells_ui,
+            draw=draw_ui,
+        )
+        .form(submit_button_label="Confirm and run", show_clear_button=False)
     )
+    mo.vstack([params_form, run_pmc_btn])
+
+    return params_form, run_pmc_btn
 
 
 @app.cell
-def _2(
-    genome_size_ui,
-    k_ui,
-    number_bc_ui,
-    number_roi_ui,
-    quantile_ui,
-    roi_length_ui,
-    size_dist_ratio_gen,
-):
-    k = k_ui.value
-    number_bc = int(number_bc_ui.value)
-    number_roi = int(number_roi_ui.value)
+def _2(mo, params_form, size_dist_ratio_gen):
+
+    mo.stop(
+        params_form.value is None,
+        mo.md("Set the parameters above, then press **Confirm and run** to build the model and sample the prior."),
+    )
+
+    number_bc = int(params_form.value["number_bc"])
+    number_roi = int(params_form.value["number_roi"])
+    k = int(params_form.value["k"])
+    quantile = float(params_form.value["quantile"])
+    read_mu = float(params_form.value["read_mu"])
+    read_sigma = float(params_form.value["read_sigma"])
+    genome_size = float(params_form.value["genome_size"])
+    roi_length = int(params_form.value["roi_length"])
+    hours = float(params_form.value["time"])
+    bases = float(params_form.value["bases"])
+    conc_bc = float(params_form.value["conc_bc"])
+    conc_loci = float(params_form.value["conc_loci"])
+    samples = int(params_form.value["samples"])
+    cells = int(params_form.value["cells"])
+    draw_idx = int(params_form.value["draw"])
+
     r = size_dist_ratio_gen(
-        k=k, mu=4000, sigma=5500, q=quantile_ui.value, ref_size=0,
-        roi_count=number_roi, genome_size=genome_size_ui.value,
-        roi_length=roi_length_ui.value,
+        k=k, mu=read_mu, sigma=read_sigma, q=quantile, ref_size=0,
+        roi_count=number_roi, genome_size=genome_size, roi_length=roi_length,
     )
     # Small reads should be increased since they do not really make sense for the calculation of the time
     r[1][r[1] < 800] = 800
     # Correct for p over 1
     r[0][r[0] > 1] = 1
     r[4][r[4] > 1] = 1
-    return number_bc, number_roi, r
+
+    return (
+        bases,
+        cells,
+        conc_bc,
+        conc_loci,
+        draw_idx,
+        hours,
+        number_bc,
+        number_roi,
+        quantile,
+        r,
+        read_mu,
+        read_sigma,
+        roi_length,
+        samples,
+    )
 
 
 @app.cell
-def _3(
-    bases_ui,
-    cells_ui,
-    conc_bc_ui,
-    conc_loci_ui,
+def _(mo, np, quantile, r, read_mu, read_sigma):
+
+    _sizes = np.asarray(r[1], dtype=float)
+    _srt = np.sort(_sizes)[::-1]
+    _cum = np.cumsum(_srt)
+    _n50 = int(_srt[np.searchsorted(_cum, _cum[-1] / 2)])
+    read_size_summary = mo.md(
+        f"**Read-size model** (Gamma, mean {read_mu:,.0f} bp, sd {read_sigma:,.0f} bp, "
+        f"reference quantile q = {quantile}). Sampled {_sizes.size} read lengths: "
+        f"mean {_sizes.mean():,.0f} bp, median {np.median(_sizes):,.0f} bp, **N50 {_n50:,} bp**, "
+        f"max {_sizes.max():,.0f} bp. The 2q-quantile rule gives a reference extension of {int(r[3]):,} bp; "
+        f"the model-swept optimum is in the next cell."
+    )
+    read_size_summary
+
+    return
+
+
+@app.cell
+def _(alt, mo, np, pd, r):
+
+    _read_len_df = pd.DataFrame({"read_length": np.asarray(r[1], dtype=float)})
+    _q2_bp = int(r[3])
+    read_length_dist = mo.ui.altair_chart(
+        (
+            alt.Chart(_read_len_df)
+            .mark_bar(color="#0072B2")
+            .encode(
+                x=alt.X("read_length:Q", bin=alt.Bin(maxbins=60), title="Read length (bp)"),
+                y=alt.Y("count():Q", title="Reads"),
+            )
+            + alt.Chart(pd.DataFrame({"x": [_q2_bp]}))
+            .mark_rule(color="#D55E00", strokeDash=[4, 3], size=2)
+            .encode(x=alt.X("x:Q"))
+        ).properties(
+            width=440, height=170,
+            title=f"Read-length distribution (size model); dashed = 2q-quantile reference {_q2_bp:,} bp",
+        )
+    )
+    mo.ui.altair_chart(read_length_dist)
+
+    return
+
+
+@app.cell
+def _(
+    alt,
+    conc_bc,
+    conc_loci,
+    hours,
+    mo,
     np,
     number_bc,
     number_roi,
     r,
-    time_ui,
+    roi_length,
 ):
+
+    from src import doras_model as _dm
+
+    _sweep_ext_kb = np.arange(2.0, 28.1, 2.0)                       # per-side extension grid (kb)
+    _sweep_ref = [int(roi_length + 2 * e * 1000) for e in _sweep_ext_kb]
+    sweep_df = _dm.sweep_enrichment(
+        np.asarray(r[1], dtype=float), _sweep_ref,
+        n_sim=3, seed=1234, number_bc=number_bc, roi=number_roi,
+        conc_bc=conc_bc, conc_roi=conc_loci,
+        hours=hours, engine="pymc",
+    )
+    _opt_i = int(sweep_df["enrichment"].idxmax())
+    optimal_extension_bp = int(sweep_df.loc[_opt_i, "extension_bp"])
+    optimal_extension_kb = optimal_extension_bp / 1000.0
+
+    optimal_extension_chart = mo.ui.altair_chart(
+        alt.Chart(sweep_df).mark_line(point=True, color="#009E73").encode(
+            x=alt.X("extension_bp:Q", title="Reference extension per side (bp)"),
+            y=alt.Y("enrichment:Q", title="Model ROI depth"),
+        )
+        + alt.Chart(sweep_df.iloc[[_opt_i]]).mark_point(size=150, color="#D55E00", filled=True).encode(
+            x="extension_bp:Q", y="enrichment:Q"
+        )
+    )
+    _opt_ref = int(sweep_df.loc[_opt_i, "ref_bp"])
+    _opt_enr = float(sweep_df.loc[_opt_i, "enrichment"])
+    _q2_ext = int(r[3] - roi_length) // 2
+    optimal_extension_summary = mo.md(
+        f"**Optimal reference extension (model sweep)**: {optimal_extension_kb:.1f} kb per side "
+        f"(reference {_opt_ref:,} bp), maximising the model ROI depth ({_opt_enr:.1f} reads). "
+        f"The 2q-quantile rule gives {int(r[3]):,} bp ({_q2_ext / 1000:.1f} kb per side), close but not the maximum."
+    )
+    optimal_extension_view = mo.vstack([optimal_extension_summary, optimal_extension_chart])
+    optimal_extension_view
+
+    return
+
+
+@app.cell
+def _3(bases, cells, conc_bc, conc_loci, hours, np, number_bc, number_roi, r):
+
     import pymc as pm
     import pytensor.tensor as pt
 
@@ -133,34 +253,30 @@ def _3(
     _k  = _r0.shape[0]
     _bc = int(number_bc)
     _roi = int(number_roi)
-    _S  = int(cells_ui.value)
-    _bases_v = float(bases_ui.value)
+    _S  = int(cells)
+    _bases_v = float(bases)
     _pores = int(500 * 0.8)
     _total_bases = (
-        float(time_ui.value) * 3600 * 400 * _pores if _bases_v == 0
+        hours * 3600 * 400 * _pores if _bases_v == 0
         else _bases_v * 10**9
     )
-    _conc_bc = float(conc_bc_ui.value)
-    _conc_roi = float(conc_loci_ui.value)
+    _conc_bc = conc_bc
+    _conc_roi = conc_loci
 
     with pm.Model() as pymc_model:
         # ---------------- AS ----------------
-        # adaptive sampling-size mix
         acc_as = pm.Poisson("acc_as", mu=10000.0 * _r0)
         as_size_pmc = pm.Deterministic("as_size", ((10000.0 - acc_as) * 500.0 + acc_as * _r1) / 10000.0)
         reads_as = pm.Deterministic("reads_as", _total_bases / as_size_pmc)
         T_as = pm.Poisson("T_as", mu=reads_as * _r0)
 
-        # allocation priors
         bc_prior = pm.Dirichlet("bc_prior", a=_conc_bc * np.ones(_bc))
         loci_prior = pm.Dirichlet("loci_prior", a=_conc_roi * np.ones((_bc, _roi)))
         q_as = pm.Deterministic("q_as", (bc_prior[..., None] * loci_prior).reshape((-1,)))
 
-        # Dirichlet-multinomial allocation, exact integer totals
         n_as = pm.Binomial("n_as", n=T_as.sum(), p=_p.sum())
         per_loci_as = pm.Multinomial("per_loci_as", n=n_as, p=q_as)
 
-        # uniform (position, ROI) cells
         i_idx = pm.Categorical("i_idx", p=pt.ones((_S, _k)) / _k)
         j_idx = pm.Categorical("j_idx", p=pt.ones((_S, _k)) / _k)
         cell_total_as = pm.Binomial("cell_total_as", n=T_as[i_idx], p=_p_t[j_idx])
@@ -179,31 +295,34 @@ def _3(
         wgs_cells = pm.Multinomial("wgs_cells", n=T_wgs[i_idx], p=pt.broadcast_to(q_w, (_S, _bc * _roi)))
 
     print("PyMC model:", len(pymc_model.free_RVs), "random variables,", len(pymc_model.deterministics), "deterministics")
+
     return pm, pymc_model
 
 
 @app.cell
-def _4(pm, pymc_model, run_pmc_btn, samples_ui):
+def _4(pm, pymc_model, run_pmc_btn, samples):
+
     import time as _time_pmc
 
     _pmc_clicks = 0 if run_pmc_btn.value is None else int(run_pmc_btn.value)
     _pmc_seed = 19 + _pmc_clicks
     t0_pmc = _time_pmc.perf_counter()
     prior_pmc = pm.sample_prior_predictive(
-        draws=samples_ui.value,
+        draws=samples,
         model=pymc_model,
         random_seed=_pmc_seed,
         return_inferencedata=False,
     )
     pmc_elapsed = _time_pmc.perf_counter() - t0_pmc
+
     return pmc_elapsed, prior_pmc
 
 
 @app.cell
-def _5(cells_ui, np, number_bc, number_roi, pd, prior_pmc):
+def _5(cells, np, number_bc, number_roi, pd, prior_pmc):
     _bc = int(number_bc)
     _roi = int(number_roi)
-    _S = int(cells_ui.value)
+    _S = int(cells)
     per_as_pmc = np.asarray(prior_pmc["as_cells"]).astype(np.int32).reshape(-1, _S, _bc, _roi)
     per_wgs_pmc = np.asarray(prior_pmc["wgs_cells"]).astype(np.int32).reshape(-1, _S, _bc, _roi)
 
@@ -230,11 +349,11 @@ def _5(cells_ui, np, number_bc, number_roi, pd, prior_pmc):
 
 
 @app.cell
-def _6(cells_ui, mo, np, per_as_pmc, per_wgs_pmc, pmc_elapsed, samples_ui):
+def _6(cells, mo, np, per_as_pmc, per_wgs_pmc, pmc_elapsed, samples):
     _sel_as_pmc = per_as_pmc.ravel().astype(np.float64)
     _sel_wgs_pmc = per_wgs_pmc.ravel().astype(np.float64)
     summary_pmc = mo.md(f"""
-    **{samples_ui.value} prior samples x {cells_ui.value} sampled cells** in **{pmc_elapsed:.1f} s**
+    **{samples} prior samples x {cells} sampled cells** in **{pmc_elapsed:.1f} s**
 
     Per-(position, ROI) cell counts:
 
@@ -249,6 +368,7 @@ def _6(cells_ui, mo, np, per_as_pmc, per_wgs_pmc, pmc_elapsed, samples_ui):
 
 @app.cell
 def _7(alt, df_pmc, mo):
+
     _sub = df_pmc.groupby("setting", group_keys=False).apply(lambda g: g.sample(n=100_000, random_state=0))
     chart_pmc_hist = (
         alt.Chart(_sub)
@@ -266,17 +386,22 @@ def _7(alt, df_pmc, mo):
         .properties(width=110, height=48)
         .facet(row="ROI:N", column="barcodes:N")
     )
-    mo.vstack(
-        [
-            mo.ui.altair_chart(chart_pmc_hist),
-            mo.md(
-                "_What this shows: prior-predictive reads per (barcode × ROI) cell for the "
-                "DORAS (AS) and WGS branches, faceted by ROI (rows) and barcode (columns). "
-                "Manuscript: the generative model behind the ROI-depth predictions in Fig. 3 "
-                "and Supplementary Figs. S6–S7._"
-            ),
-        ]
+    mo.accordion(
+        {
+            "Per (barcode x ROI) read-count grid (click to expand; grows with the number of samples)": mo.vstack(
+                [
+                    mo.ui.altair_chart(chart_pmc_hist),
+                    mo.md(
+                        "_What this shows: prior-predictive reads per (barcode × ROI) cell for the "
+                        "DORAS (AS) and WGS branches, faceted by ROI (rows) and barcode (columns). "
+                        "Manuscript: the generative model behind the ROI-depth predictions in Fig. 3 "
+                        "and Supplementary Figs. S6–S7._"
+                    ),
+                ]
+            )
+        }
     )
+
     return
 
 
@@ -360,9 +485,9 @@ def _9(alt, mean_map_pmc, mo, pd, sd_map_pmc):
 
 
 @app.cell
-def _10(alt, draw_ui, mo, np, number_bc, number_roi, pd, prior_pmc):
+def _10(alt, draw_idx, mo, np, number_bc, number_roi, pd, prior_pmc):
     _per_loci_draws = np.asarray(prior_pmc["per_loci_as"]).astype(np.float64)  # (draws, bc*roi)
-    _d = int(draw_ui.value) % _per_loci_draws.shape[0]
+    _d = int(draw_idx) % _per_loci_draws.shape[0]
     single_map = _per_loci_draws[_d].reshape(number_bc, number_roi)
     p90_map = np.percentile(_per_loci_draws, 90, axis=0).reshape(number_bc, number_roi)
 
@@ -444,7 +569,7 @@ def _(pd):
     )
     exp25_cmp = pd.concat([_mp, _ep], ignore_index=True)
     exp25_hdi = _hdi
-    return exp25_cmp, exp25_hdi
+    return exp25_cmp, exp25_hdi, os
 
 
 @app.cell
@@ -622,7 +747,7 @@ def _(alt, fig7_draws_ui, mo, np, number_roi, os, pd):
             _err + _hline + _mean_pts + _min_pts,
         ]
     )
-    return (fig7,)
+    return
 
 
 if __name__ == "__main__":
