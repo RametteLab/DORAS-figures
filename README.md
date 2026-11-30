@@ -269,12 +269,14 @@ RDS pin); run it through pixi so the bundled R is found.
 
 ### Upstream pipeline (FASTQ to dataframe)
 
-The board pins are the analysis-ready dataframes. They were built upstream from the raw
-FASTQ: basecalling → minimap2 mapping → per-run mapping-info and time-info files →
-`LoadDataFromNascard()` (in `scripts/scripts_AS_study.R`, which calls `make_df()`) → a
-read-level dataframe (one row per read × reference: barcode, reference, alignment, time).
-That dataframe is what every analysis and figure consumes. The full FASTQ-to-dataframe
-pipeline will be provided as a Nextflow workflow (TODO).
+The board pins are the analysis-ready dataframes. The raw FASTQ files were first processed
+with an **internal nf-core pipeline** (a Nextflow workflow): it maps the reads (minimap2)
+and matches each read to its barcode and to the run timepoint from the run's time
+information, producing per-run mapping-info and time-info files. Those are then assembled
+into a read-level dataframe by `LoadDataFromNascard()` (in `scripts/scripts_AS_study.R`,
+which calls `make_df()`): one row per read x reference, with barcode, reference, alignment
+and time. That dataframe is what every analysis and figure consumes. The full
+FASTQ-to-dataframe pipeline will be made available (TODO).
 
 ## Reproducing the simulations
 
