@@ -311,31 +311,3 @@ pixi run model                        # opens the notebook in marimo
 Writes `python/results/exp25_model_*.csv` (curves, HDI, optima, …), which back the
 `exp25_model_curves` / `exp25_model_hdi` pins used by the S3/S4 cells.
 
-## Changes made to make it portable
-
-The original working notebook (`ms_asmlst/figures/Figures_ms.qmd`) ran only on the
-author's machine. To make it runnable anywhere, this package:
-
-- Replaced **all absolute paths** (`/home/lb21z855/...`, `~/data/KM/...`, `~/projects/...`)
-  with **paths relative to this folder**.
-- **Reconstructed** two variables that were defined only in a separate working notebook:
-  `exp12 <- pin_read(myboard, "exp12_all")` and
-  `exp12_wgs_opti_ref_df_cov` (the optimal-ref subset of `exp12`).
-- **Updated two `summarize()` calls** for dplyr ≥ 1.1: the original relied on bare
-  columns inside `summarize()` (e.g. `summarize(..., ReadLen)` and
-  `summarize(..., hours_elapsed, .by = ...)`), which older dplyr implicitly reduced and
-  modern dplyr rejects. The coverage-over-time panels now use `reframe()` for the
-  per-read series and an explicit `mean(hours_elapsed)` for the time axis; the
-  read-length panel aggregates `ReadLen` explicitly. Output is equivalent.
-- Switched the output format from **beamer (PDF, needs LaTeX)** to **HTML** so the
-  document renders without a TeX installation.
-- Removed `eval = FALSE` "deprecated"/"for-reviews" scratch blocks and dead references
-  (`bench::`, `microbenchmark`, `view()`, an undefined `data_frame()` call).
-
-## Provenance
-
-- Helper functions: `scripts/scripts_AS_study.R` (working copy of the analysis script that
-  defines `CovToTimetoX`, `timeline_to_x_plot`, `time_to_x_plot`).
-- Data: pins board `DORASboard` (36 pins = 7 raw/data + 27 derived figure tables + 2 small tables), latest version per pin.
-- Generated on R 4.5.3; the environment (R + Python) is pinned in `pixi.lock`. A legacy
-  `renv.lock` is kept for reference.
