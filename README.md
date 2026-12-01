@@ -276,7 +276,7 @@ information, producing per-run mapping-info and time-info files. Those are then 
 into a read-level dataframe by `LoadDataFromNascard()` (in `scripts/scripts_AS_study.R`,
 which calls `make_df()`): one row per read x reference, with barcode, reference, alignment
 and time. That dataframe is what every analysis and figure consumes. The full
-FASTQ-to-dataframe pipeline will be made available (TODO).
+FASTQ-to-dataframe pipeline is available (https://doi.org/10.5281/zenodo.24713270).
 
 ## Reproducing the simulations
 
